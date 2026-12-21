@@ -753,6 +753,17 @@ setInterval(() => {
   }
 }, 5000);
 
+// Coord UI update loop (independent of domain render loop — works before/after engage).
+setInterval(() => {
+  if (!domain || !domain.player) return;
+  const cx = document.getElementById("coordX");
+  const cz = document.getElementById("coordZ");
+  const cr = document.getElementById("coordRegion");
+  if (cx) cx.innerHTML = `X: <span>${domain.player.x.toFixed(0)}</span>`;
+  if (cz) cz.innerHTML = `Z: <span>${domain.player.z.toFixed(0)}</span>`;
+  if (cr) cr.innerHTML = `REGION: <span>${domain.scanComfort > 0.5 ? "domain" : "void"}</span>`;
+}, 100);
+
 const arm = async () => { await setAudio(!state.muted); window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); };
 window.addEventListener("pointerdown", arm);
 window.addEventListener("keydown", arm);
