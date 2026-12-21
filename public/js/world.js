@@ -42,6 +42,7 @@ export class NazarrikWorld {
     this.messageT = 2;
 
     this.raycaster = new THREE.Raycaster();
+    this.lidarRay = new THREE.Raycaster();
     this.pointer = new THREE.Vector2(0,0);
     this.clock = new THREE.Clock();
 
@@ -51,6 +52,8 @@ export class NazarrikWorld {
     this.enemyMeshes = [];
     this.enemies = [];
     this.effects = [];
+    this.lidarRevealed = new Set();
+    this.lidarScan = 0;
     this.nazarrik = null;
     this.streamState = { loaded: 0, total: 0, pending: 0, radius: 120 };
     this._streamGen = new Set();
@@ -887,6 +890,8 @@ export class NazarrikWorld {
     this._streamLayer = 1;
     this._qualityTier = 0;
     this._nazAI = { angle: 0, radius: 18, targetRadius: 18, next: 0, mode: "patrol", watch: true, attention: "stream" };
+    this.lidarRevealed = new Set();
+    this.lidarScan = 0;
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -1315,6 +1320,7 @@ export class NazarrikWorld {
     this._updateEnemies(dt);
     this._updateNazarrik(dt);
     this._updateEffects(dt);
+    this._updateLidar(dt);
   }
 
   _updateStreaming() {
@@ -1643,6 +1649,54 @@ export class NazarrikWorld {
     if (this.nazarrik.userData.aura1) { this.nazarrik.userData.aura1.rotation.z = t * 0.8; this.nazarrik.userData.aura1.material.opacity = 0.25 + (Math.sin(t*2)*0.08); }
     if (this.nazarrik.userData.aura2) { this.nazarrik.userData.aura2.rotation.z = -t * 1.1; }
     if (this.nazarrikSword) { this.nazarrikSword.rotation.x = -0.35 + Math.sin(t*1.2)*0.05; }
+  }
+
+  _updateLidar(dt) {
+    // POV lidar sensor: raycasts from camera in a forward cone, detects structures
+    // outside the dark domain border and reveals them so the player can see.
+    const cam = this.camera;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const origin = new THREE.Vector3();
+    cam.getWorldPosition(origin);
+    origin.y += 0.2;
+
+    this.lidarScan = (this.lidarScan || 0) + dt;
+    const sweep = (Math.sin(this.lidarScan * 6) * 0.5 + 0.5); // 0..1 sweep
+    const fovHalf = 0.35; // radians
+    const rays = 9;
+    const maxDist = 220;
+    const hitObjects = new Set();
+
+    for (let i = 0; i < rays; i++) {
+      const t = (i / (rays - 1)) * 2 - 1; // -1..1
+      const angle = t * fovHalf * sweep; // sweep across FOV
+      const rayDir = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+      this.lidarRay.set(origin, rayDir);
+      this.lidarRay.far = maxDist;
+      const hits = this.lidarRay.intersectObjects(this.scene.children, true);
+      if (hits.length > 0) {
+        const h = hits[0];
+        let obj = h.object;
+        while (obj && obj.parent && !obj.userData.isLidarRoot) obj = obj.parent;
+        if (obj && obj.isMesh) {
+          hitObjects.add(obj);
+          this.lidarRevealed.add(obj);
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(m => { if (m.emissive) m.emissive.setHex(0x4a3a2a); });
+            else if (obj.material.emissive) obj.material.emissive.setHex(0x4a3a2a);
+          }
+        }
+      }
+    }
+
+    // Dim previously revealed objects that are no longer in sweep (lingering glow)
+    this.lidarRevealed.forEach(obj => {
+      if (!hitObjects.has(obj) && obj.material) {
+        const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (m && m.emissive) m.emissive.setHex(0x000000);
+      }
+    });
   }
 
   _updateEffects(dt) {
