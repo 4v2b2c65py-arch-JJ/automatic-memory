@@ -1096,12 +1096,12 @@ export class NazarrikWorld {
     if (this._tpCd > 0) return;
     let tx, tz, attempts = 0;
     do {
-      tx = (Math.random() - 0.5) * 220;
-      tz = (Math.random() - 0.5) * 220;
+      tx = (Math.random() - 0.5) * 900;
+      tz = (Math.random() - 0.5) * 900;
       attempts++;
     } while (attempts < 60 && this._tooCloseToDanger(tx, tz));
-    this.player.x = clamp(tx, -150, 150);
-    this.player.z = clamp(tz, -150, 150);
+    this.player.x = tx;
+    this.player.z = tz;
     this.player.y = 2.4;
     this._tpCd = 4.0;
     this.flash = 0.3;
@@ -1241,8 +1241,8 @@ export class NazarrikWorld {
       this.onLog("Destination too close to danger // pick another cord.");
       return;
     }
-    this.player.x = clamp(s.x, -150, 150);
-    this.player.z = clamp(s.z, -150, 150);
+    this.player.x = s.x;
+    this.player.z = s.z;
     this.player.y = s.y;
     this._tpCd = 4.0;
     this.flash = 0.4;
@@ -1282,8 +1282,8 @@ export class NazarrikWorld {
     if (this.keys["ArrowLeft"]) this.player.yaw += 2.0 * dt;
     if (this.keys["ArrowRight"]) this.player.yaw -= 2.0 * dt;
 
-    this.player.x = clamp(this.player.x + mx, -150, 150);
-    this.player.z = clamp(this.player.z + mz, -150, 150);
+    this.player.x += mx;
+    this.player.z += mz;
 
     const moving = (this.keys["KeyW"]||this.keys["KeyA"]||this.keys["KeyS"]||this.keys["KeyD"]);
     const bob = moving ? Math.sin(performance.now() / 120) * 0.055 : Math.sin(performance.now() / 500) * 0.012;
