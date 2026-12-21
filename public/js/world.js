@@ -20,6 +20,7 @@ export class NazarrikWorld {
     this._shootCd = 0;
     this.flash = 0;
     this.damageFlash = 0;
+    this._tpCd = 0;
     this.message = "NAZARRIK RISES";
     this.messageT = 2;
 
@@ -44,15 +45,19 @@ export class NazarrikWorld {
   }
 
   _initRenderer() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Pixelated fusion render (low-res upscale).
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: "high-performance" });
+    this.pixelScale = 0.45;
+    this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.canvas.clientWidth || 960, this.canvas.clientHeight || 540, false);
     this.renderer.setClearColor(0x0a0707, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.shadowMap.enabled = false;
+    if (this.renderer.domElement) {
+      this.renderer.domElement.style.imageRendering = "pixelated";
+    }
   }
 
   _initScene() {
@@ -848,7 +853,13 @@ export class NazarrikWorld {
     this._shootCd = 0;
     this.flash = 0;
     this.damageFlash = 0;
-    this.effects = [];
+    this._tpCd = 0;
+    this._brainPulse = 0;
+    this._fusion = 0;
+    this._streamSeed = 1;
+    this._streamLayer = 1;
+    this._qualityTier = 0;
+    this._nazAI = { angle: 0, radius: 18, targetRadius: 18, next: 0, mode: "patrol", watch: true, attention: "stream" };
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -867,6 +878,7 @@ export class NazarrikWorld {
       this.keys[e.code] = true;
       if (e.code === "Space") { e.preventDefault(); this.shoot(); }
       if (e.code === "KeyR" && this.player.dead) this.reset();
+      if (e.code === "KeyT") { e.preventDefault(); this.teleport(); }
     };
     this._onKeyUp = (e) => { this.keys[e.code] = false; };
     this._onMouseMove = (e) => {
@@ -933,15 +945,22 @@ export class NazarrikWorld {
     const w = this.canvas.clientWidth || 960;
     const h = this.canvas.clientHeight || 540;
     if (!w || !h) return;
-    this.renderer.setSize(w, h, false);
+    const scale = this.pixelScale || 0.45;
+    this.renderer.setSize(Math.max(320, Math.floor(w * scale)), Math.max(180, Math.floor(h * scale)), false);
+    this.renderer.domElement.style.width = w + "px";
+    this.renderer.domElement.style.height = h + "px";
+    this.renderer.domElement.style.imageRendering = "pixelated";
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
   syncCamera() {
+    // Camera follows the player node so movement and teleport actually take effect.
+    // Nazarrik remains an autonomous entity in the world (not the camera anchor).
     this.camera.position.set(this.player.x, this.player.y, this.player.z);
     const euler = new THREE.Euler(this.player.pitch, this.player.yaw, 0, "YXZ");
     this.camera.quaternion.setFromEuler(euler);
+    this._fusion = 0;
   }
 
   spawnWave() {
@@ -1030,6 +1049,56 @@ export class NazarrikWorld {
     }
   }
 
+  teleport() {
+    if (this.player.dead || !this.running) return;
+    if (this._tpCd > 0) return;
+    let tx, tz, attempts = 0;
+    do {
+      tx = (Math.random() - 0.5) * 220;
+      tz = (Math.random() - 0.5) * 220;
+      attempts++;
+    } while (attempts < 60 && this._tooCloseToDanger(tx, tz));
+    this.player.x = clamp(tx, -150, 150);
+    this.player.z = clamp(tz, -150, 150);
+    this.player.y = 2.4;
+    this._tpCd = 4.0;
+    this.flash = 0.3;
+    this._spawnTeleportEffect(new THREE.Vector3(this.player.x, this.player.y, this.player.z));
+    this.onLog("Teleport out // displaced to safety.");
+    this.emitState();
+  }
+
+  _tooCloseToDanger(x, z) {
+    const naz = this.nazarrik;
+    if (naz) {
+      const d = Math.hypot(x - naz.position.x, z - naz.position.z);
+      if (d < 12) return true;
+    }
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(x - e.mesh.position.x, z - e.mesh.position.z);
+      if (d < 10) return true;
+    }
+    return false;
+  }
+
+  _spawnTeleportEffect(pos) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 2.0, 32),
+      new THREE.MeshBasicMaterial({ color: 0xb3201a, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    ring.position.copy(pos); ring.position.y = 1.0; ring.rotation.x = -Math.PI / 2;
+    ring.userData.life = 0.5; ring.userData.maxLife = 0.5;
+    this.scene.add(ring); this.effects.push(ring);
+    const ring2 = new THREE.Mesh(
+      new THREE.RingGeometry(0.2, 1.0, 24),
+      new THREE.MeshBasicMaterial({ color: 0xff7a40, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    ring2.position.copy(pos); ring2.position.y = 1.0; ring2.rotation.x = -Math.PI / 2;
+    ring2.userData.life = 0.35; ring2.userData.maxLife = 0.35;
+    this.scene.add(ring2); this.effects.push(ring2);
+  }
+
   _spawnBurst(pos) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.2, 0.6, 24),
@@ -1046,6 +1115,7 @@ export class NazarrikWorld {
     if (this._shootCd > 0) this._shootCd -= dt;
     if (this.flash > 0) this.flash -= dt;
     if (this.damageFlash > 0) this.damageFlash -= dt;
+    if (this._tpCd > 0) this._tpCd -= dt;
     if (this.messageT > 0) this.messageT -= dt;
 
     this.weapon.position.z += ( -0.6 - this.weapon.position.z ) * Math.min(1, dt * 10);
