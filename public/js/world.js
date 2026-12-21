@@ -110,6 +110,14 @@ export class NazarrikWorld {
     this.fillLight.position.set(0, 10, 10);
     this.scene.add(this.fillLight);
 
+    // Player POV light: invisible source glued to camera so the player can see
+    // structures/textures outside the dark domain border. Follows the player's view.
+    this.playerLight = new THREE.PointLight(0xffd6b0, 2.2, 220, 1.5);
+    this.playerLight.position.set(0, 1.6, 0);
+    this.playerLight.castShadow = false;
+    this.camera.add(this.playerLight);
+    this.scene.add(this.playerLight);
+
     this.worldGroup = new THREE.Group();
     this.worldGroup.name = "world-group";
     this.scene.add(this.worldGroup);
