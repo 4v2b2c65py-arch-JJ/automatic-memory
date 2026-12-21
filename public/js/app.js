@@ -196,7 +196,7 @@ async function loadScene(layer = state.layer, announce = true) {
       await preloadImage(scene.imageUrl);
       dreamImage.src = scene.imageUrl;
       requestAnimationFrame(() => dreamImage.classList.add("loaded"));
-      overlayText.textContent = "Stream live. Enter the Nazarick Domain to walk the 3D world.";
+      overlayText.textContent = "Stream live. Walk the 3D world — player discovery is the Nazarick domain.";
     } catch (imgErr) {
       drawFallbackBackdrop(scene);
       dreamImage.classList.add("loaded");
@@ -274,6 +274,9 @@ const domain = new NazarrikWorld(el("worldCanvas"), {
       setLoad("map", 100, "Nazarick chunks placed by measured layout.");
       setLoad("range", 100, "Range/LOD streaming ready.");
       worldMsg.textContent = "NAZARRIK AWAITS";
+      // Auto-engage domain as player discovery: walking around IS the domain,
+      // not a gated zone. No backend blocking — player enters by moving.
+      if (!state.domain) setDomain(true);
     }
   }
 });
