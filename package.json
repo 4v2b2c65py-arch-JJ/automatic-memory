@@ -1,0 +1,15 @@
+{
+  "name": "nazarrik-dreamstream",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nazarrik dream-layer live stream + playable Overlord DOOM-style experience",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "three": "^0.160.0"
+  }
+}

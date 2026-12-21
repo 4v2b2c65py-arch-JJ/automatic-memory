@@ -1,0 +1,400 @@
+﻿import { NazarrikWorld } from "./world.js";
+
+const el = (id) => document.getElementById(id);
+
+const dreamImage = el("dreamImage");
+const sceneTitle = el("sceneTitle");
+const narrationText = el("narrationText");
+const promptBox = el("promptBox");
+const dreamLog = el("dreamLog");
+const layerBadge = el("layerBadge");
+const seedBadge = el("seedBadge");
+const layerInput = el("layerInput");
+const layerValue = el("layerValue");
+const overlayText = el("overlayText");
+const viewport = el("viewport");
+const clockEl = el("clock");
+
+const btnNext = el("btnNext");
+const btnAuto = el("btnAuto");
+const btnDomain = el("btnDomain");
+const btnTitle = el("btnTitle");
+const btnMute = el("btnMute");
+const btnEnterDomain = el("btnEnterDomain");
+const btnHideTitle = el("btnHideTitle");
+
+const autoState = el("autoState");
+const muteState = el("muteState");
+const modeLabel = el("modeLabel");
+const healthBar = el("healthBar");
+const waveValue = el("waveValue");
+const worldMsg = el("worldMsg");
+const worldCorner = el("worldCorner");
+const hudChunk = el("hudChunk");
+const hudRange = el("hudRange");
+const modelStatus = el("modelStatus");
+
+const titleScreen = el("titleScreen");
+const titleLore = el("titleLore");
+const statModel = el("statModel");
+const statSyntax = el("statSyntax");
+const statLayout = el("statLayout");
+const statChunks = el("statChunks");
+
+const loadPlayer = el("loadPlayer");
+const loadTex = el("loadTex");
+const loadMap = el("loadMap");
+const loadRange = el("loadRange");
+const loadPlayerPct = el("loadPlayerPct");
+const loadTexPct = el("loadTexPct");
+const loadMapPct = el("loadMapPct");
+const loadRangePct = el("loadRangePct");
+const loadPlayerNote = el("loadPlayerNote");
+const loadTexNote = el("loadTexNote");
+const loadMapNote = el("loadMapNote");
+const loadRangeNote = el("loadRangeNote");
+
+const state = {
+  layer: 1,
+  auto: true,
+  muted: false,
+  domain: false,
+  timer: null,
+  audio: null,
+  lastScene: null,
+  model: null
+};
+
+function log(msg) {
+  const li = document.createElement("li");
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  li.innerHTML = `<span class="t">${t}</span>${msg}`;
+  dreamLog.prepend(li);
+  while (dreamLog.children.length > 60) dreamLog.removeChild(dreamLog.lastChild);
+}
+
+function setClock() { clockEl.textContent = new Date().toLocaleTimeString([], { hour12: false }); }
+setInterval(setClock, 1000);
+setClock();
+
+function setLoad(which, pct, note) {
+  const p = Math.max(0, Math.min(100, Math.floor(pct)));
+  const map = {
+    player: [loadPlayer, loadPlayerPct, loadPlayerNote],
+    tex: [loadTex, loadTexPct, loadTexNote],
+    map: [loadMap, loadMapPct, loadMapNote],
+    range: [loadRange, loadRangePct, loadRangeNote]
+  };
+  const row = map[which];
+  if (!row) return;
+  row[0].style.width = p + "%";
+  row[1].textContent = p + "%";
+  if (note) row[2].textContent = note;
+}
+
+function showTitle(show) { titleScreen.classList.toggle("hidden", !show); }
+
+function speak(text) {
+  if (state.muted || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95; u.pitch = 0.7; u.volume = 0.8;
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(v => /en/i.test(v.lang) && /male|david|mark|george|daniel/i.test(v.name)) || voices.find(v => /en/i.test(v.lang));
+  if (preferred) u.voice = preferred;
+  window.speechSynthesis.speak(u);
+}
+
+function ensureAudio() {
+  if (state.audio) return state.audio;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  const master = ctx.createGain(); master.gain.value = 0.05; master.connect(ctx.destination);
+  const osc1 = ctx.createOscillator(); osc1.type = "sawtooth"; osc1.frequency.value = 55;
+  const osc2 = ctx.createOscillator(); osc2.type = "triangle"; osc2.frequency.value = 110;
+  const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 900; filter.Q.value = 2;
+  const lfo = ctx.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 0.12;
+  const lfoGain = ctx.createGain(); lfoGain.gain.value = 180;
+  lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+  osc1.connect(filter); osc2.connect(filter); filter.connect(master);
+  osc1.start(); osc2.start(); lfo.start();
+  state.audio = { ctx, master };
+  return state.audio;
+}
+
+async function setAudio(on) {
+  const a = ensureAudio();
+  if (!a) return;
+  if (a.ctx.state === "suspended") { try { await a.ctx.resume(); } catch {} }
+  a.master.gain.setTargetAtTime(on ? 0.05 : 0.0, a.ctx.currentTime, 0.08);
+}
+
+async function fetchScene(layer) {
+  const res = await fetch(`/api/scene?layer=${encodeURIComponent(layer)}`);
+  if (!res.ok) throw new Error(`Scene API failed: ${res.status}`);
+  return res.json();
+}
+
+function preloadImage(url, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const timer = setTimeout(() => { img.onload = null; img.onerror = null; reject(new Error("Image load timed out")); }, timeoutMs);
+    img.onload = () => { clearTimeout(timer); resolve(url); };
+    img.onerror = () => { clearTimeout(timer); reject(new Error("Image load failed")); };
+    img.src = url;
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+}
+
+function drawFallbackBackdrop(scene) {
+  const c = document.createElement("canvas");
+  c.width = 1280; c.height = 720;
+  const g = c.getContext("2d");
+  const hue = (scene.seed % 30) + 5;
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, `hsl(${hue}, 30%, 8%)`);
+  grad.addColorStop(0.5, `hsl(${(hue+10)%360}, 45%, 18%)`);
+  grad.addColorStop(1, "#0a0808");
+  g.fillStyle = grad; g.fillRect(0,0,c.width,c.height);
+  for (let i=0;i<120;i++){
+    const x=Math.random()*c.width, y=Math.random()*c.height*0.8, r=20+Math.random()*220;
+    const rg=g.createRadialGradient(x,y,0,x,y,r);
+    rg.addColorStop(0,`rgba(255,${60+Math.random()*60|0},${40+Math.random()*30|0},${0.08+Math.random()*0.08})`);
+    rg.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=rg; g.fillRect(x-r,y-r,r*2,r*2);
+  }
+  g.font = "700 54px Cinzel, serif";
+  g.fillStyle = "rgba(242,214,168,0.9)";
+  g.textAlign = "center";
+  g.fillText("NAZARRIK DREAMSTREAM", c.width/2, c.height*0.45);
+  g.font = "400 24px 'IBM Plex Mono', monospace";
+  g.fillStyle = "rgba(235,220,200,0.75)";
+  g.fillText(scene.title || "Dream Layer", c.width/2, c.height*0.45 + 50);
+  g.fillText("Image source unavailable - stream metadata active", c.width/2, c.height*0.45 + 90);
+  dreamImage.src = c.toDataURL("image/jpeg", 0.85);
+}
+
+async function loadScene(layer = state.layer, announce = true) {
+  overlayText.textContent = "Summoning dream layer...";
+  try {
+    const scene = await fetchScene(layer);
+    state.lastScene = scene;
+    sceneTitle.textContent = scene.title;
+    narrationText.textContent = scene.narration;
+    promptBox.value = scene.prompt;
+    layerBadge.textContent = `LAYER ${scene.layer}`;
+    seedBadge.textContent = `SEED ${scene.seed}`;
+    layerInput.value = String(scene.layer);
+    layerValue.textContent = String(scene.layer);
+
+    dreamImage.classList.remove("loaded");
+    try {
+      await preloadImage(scene.imageUrl);
+      dreamImage.src = scene.imageUrl;
+      requestAnimationFrame(() => dreamImage.classList.add("loaded"));
+      overlayText.textContent = "Stream live. Enter the Nazarick Domain to walk the 3D world.";
+    } catch (imgErr) {
+      drawFallbackBackdrop(scene);
+      dreamImage.classList.add("loaded");
+      overlayText.textContent = "Dream metadata live (image source unavailable). Domain mode is available.";
+      log(`<strong>Image</strong> ${escapeHtml(imgErr.message || "unavailable")} (fallback backdrop).`);
+    }
+
+    log(`<strong>L${scene.layer}</strong> ${escapeHtml(scene.narration)}`);
+    if (announce) speak(scene.narration);
+  } catch (err) {
+    console.error(err);
+    narrationText.textContent = `Dream signal unstable: ${err.message || "error"}. Retrying on next cycle...`;
+    overlayText.textContent = "Signal unstable. Check that server is running on localhost:3030.";
+    log(`<strong>Signal</strong> ${escapeHtml(err.message || "error")}`);
+  }
+}
+
+function scheduleAuto() {
+  clearInterval(state.timer);
+  if (state.auto) {
+    state.timer = setInterval(() => {
+      const drift = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      state.layer = Math.max(1, Math.min(9, state.layer + drift));
+      loadScene(state.layer, false);
+    }, 12000);
+  }
+}
+
+function setAuto(on) {
+  state.auto = on;
+  autoState.textContent = on ? "ON" : "OFF";
+  btnAuto.classList.toggle("active", on);
+  scheduleAuto();
+  log(on ? "<strong>Auto-Stream</strong> enabled." : "<strong>Auto-Stream</strong> paused.");
+}
+
+function setMute(muted) {
+  state.muted = muted;
+  muteState.textContent = muted ? "OFF" : "ON";
+  btnMute.classList.toggle("active", !muted);
+  if (muted) window.speechSynthesis?.cancel();
+  setAudio(!muted);
+  log(muted ? "<strong>Audio</strong> muted." : "<strong>Audio</strong> armed.");
+}
+
+// Domain engine (3D world)
+const domain = new NazarrikWorld(el("worldCanvas"), {
+  onState: ({ hp, wave }) => {
+    healthBar.style.width = `${Math.max(0, hp)}%`;
+    waveValue.textContent = String(wave ?? 1);
+  },
+  onLog: (msg) => {
+    log(`<strong>WORLD</strong> ${escapeHtml(msg)}`);
+    worldCorner.innerHTML = `<b>NAZARICK DOMAIN</b><br>${escapeHtml(msg).slice(0, 120)}<br>WASD move • Mouse look • Click strike`;
+  },
+  onWorld: (info) => {
+    if (!info) return;
+    if (info.type === "loading") {
+      setLoad("map", info.pct ?? 0, info.text || "Building map...");
+      if ((info.pct ?? 0) > 10) setLoad("tex", Math.min(100, (info.pct ?? 0) + 10), "Baking texture maps...");
+      if ((info.pct ?? 0) > 20) setLoad("range", Math.min(100, (info.pct ?? 0)), "Setting stream range / LOD...");
+    }
+    if (info.type === "world" || info.type === "tick") {
+      const s = info.stream || {};
+      statChunks.textContent = `${s.loaded ?? 0}/${s.total ?? 0} (visible ${s.visible ?? 0})`;
+      hudChunk.textContent = `Chunks: ${s.loaded ?? 0}/${s.total ?? 0} visible ${s.visible ?? 0}`;
+      hudRange.textContent = `Range: ${s.radius ?? "--"}m LOD ring`;
+      setLoad("map", Math.max(30, info.pct ?? 0), `Chunks loaded ${s.loaded ?? 0}/${s.total ?? 0}`);
+      setLoad("range", Math.max(40, info.pct ?? 0), `Stream radius ${s.radius ?? "--"} / LOD active`);
+      if ((s.loaded ?? 0) > 0) setLoad("tex", 100, "Texture maps baked and bound.");
+    }
+    if (info.type === "ready") {
+      setLoad("player", 100, "Nazarrik rig + player controls ready.");
+      setLoad("tex", 100, "Texture maps ready.");
+      setLoad("map", 100, "Nazarick chunks placed by measured layout.");
+      setLoad("range", 100, "Range/LOD streaming ready.");
+      worldMsg.textContent = "NAZARRIK AWAITS";
+    }
+  }
+});
+
+function setDomain(on) {
+  state.domain = on;
+  viewport.classList.toggle("domain", on);
+  btnDomain.classList.toggle("active", on);
+  btnDomain.textContent = on ? "Exit Nazarick Domain" : "Enter Nazarick Domain";
+  modeLabel.textContent = on ? "NAZARICK 3D" : "DREAMSTREAM";
+  if (on) {
+    showTitle(false);
+    domain.start();
+    overlayText.textContent = "Domain active: WASD move, mouse look, click/space strike, Shift sprint, R recover.";
+    viewport.classList.add("show-overlay");
+    worldMsg.textContent = "NAZARRIK DOMAIN ONLINE";
+    setTimeout(() => viewport.classList.remove("show-overlay"), 1800);
+    log("<strong>Mode</strong> Nazarick 3D domain engaged. Nazarrik is autonomous.");
+  } else {
+    domain.stop();
+    overlayText.textContent = "Dreamstream restored.";
+    log("<strong>Mode</strong> Returned to dreamstream.");
+  }
+}
+
+async function loadLeviathanModel() {
+  try {
+    modelStatus.textContent = "Importing F:\\leviathan model and checking dataset syntax...";
+    modelStatus.className = "model-status";
+    setLoad("player", 15, "Loading Nazarrik model profile...");
+    setLoad("tex", 10, "Preparing texture map pipeline...");
+    setLoad("map", 5, "Reading Nazarick realm + novel datasets...");
+    setLoad("range", 5, "Measuring layout ranges...");
+
+    const res = await fetch("/api/leviathan-model", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const model = await res.json();
+    state.model = model;
+    const s = model.syntax || {};
+    const w = model.world || {};
+    const chunks = w.chunks || [];
+    const lines = [];
+    lines.push(`Model: ${model.name || "unknown"}`);
+    lines.push(`Source: ${model.importedFrom || "n/a"}`);
+    lines.push(`Realm: ${(model.realm && model.realm.name) || "n/a"} (${chunks.length} chunks)`);
+    lines.push(`Layout: ${(w.layout && w.layout.basis) || "measured"}`);
+    lines.push(`Syntax: ${s.ok ? "PASS" : "WARN"} | JSON ${s.datasetParse ? s.datasetParse.parsed : 0}/${s.datasetParse ? s.datasetParse.total : 0} | GGUF ${s.gguf ? s.gguf.read : 0}/${s.gguf ? s.gguf.total : 0}`);
+    if (Array.isArray(s.results)) {
+      for (const r of s.results) lines.push(`- ${r.ok ? "ok" : "issue"}: ${r.name}`);
+    }
+    modelStatus.textContent = lines.join("\n");
+    modelStatus.className = "model-status " + (s.ok ? "ok" : "warn");
+
+    statModel.textContent = model.name || "unknown";
+    statSyntax.textContent = s.ok ? "PASS (datasets/gguf checked)" : "WARN (see log)";
+    statLayout.textContent = (w.layout && w.layout.type) ? `${w.layout.type} (novel description bytes)` : "measured layout";
+    statChunks.textContent = `0/${chunks.length}`;
+    titleLore.textContent = `Nazarrik, ${((w.overlord && w.overlord.title) || "Overlord of Nazarick")}. Realm imported from Leviathan novel datasets. ` +
+      `District sizes are measured by novel/description bytes and GGUF signals to avoid scattered placement.`;
+
+    setLoad("player", 55, "Nazarrik profile imported (autonomous).");
+    setLoad("tex", 35, "Texture bake queued for chunk materials.");
+    setLoad("map", 20, `Layout measured for ${chunks.length} districts.`);
+    setLoad("range", 25, `Stream radius ${w.streamRadius || 160}m.`);
+    log(`<strong>Model</strong> Imported Leviathan realm model (${escapeHtml(s.ok ? "syntax PASS" : "syntax WARN")}).`);
+  } catch (err) {
+    modelStatus.textContent = `Model import failed: ${err.message}. 3D mode will use fallback Nazarick chunks.`;
+    modelStatus.className = "model-status warn";
+    statModel.textContent = "fallback";
+    statSyntax.textContent = "unavailable";
+    log(`<strong>Model</strong> Import failed: ${escapeHtml(err.message)}.`);
+  }
+}
+
+// Controls
+btnNext.addEventListener("click", () => loadScene(state.layer, true));
+btnAuto.addEventListener("click", () => setAuto(!state.auto));
+btnMute.addEventListener("click", async () => { setMute(!state.muted); });
+btnDomain.addEventListener("click", () => setDomain(!state.domain));
+btnTitle.addEventListener("click", () => showTitle(titleScreen.classList.contains("hidden")));
+btnEnterDomain.addEventListener("click", () => setDomain(true));
+btnHideTitle.addEventListener("click", () => { showTitle(false); if (state.domain) setDomain(false); });
+
+layerInput.addEventListener("input", (e) => {
+  state.layer = Number(e.target.value);
+  layerValue.textContent = String(state.layer);
+});
+layerInput.addEventListener("change", () => { loadScene(state.layer, true); });
+
+viewport.addEventListener("click", () => {
+  if (state.domain && document.pointerLockElement !== el("worldCanvas")) {
+    el("worldCanvas").requestPointerLock?.();
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Escape" && state.domain) {
+    if (document.pointerLockElement !== el("worldCanvas")) setDomain(false);
+  }
+  if (e.code === "KeyN" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag !== "INPUT" && tag !== "TEXTAREA") loadScene(state.layer, true);
+  }
+});
+
+// Initial boot
+log("<strong>System</strong> Nazarrik Dreamstream booted.");
+log("<strong>Brain</strong> Local scene composer online.");
+log("<strong>Brain</strong> Pollinations image stream ready (free, no key).");
+log("<strong>World</strong> Measured district layout + chunk streaming + LOD prepared.");
+showTitle(true);
+setLoad("player", 5, "Booting player asset loader...");
+setLoad("tex", 5, "Booting texture map loader...");
+setLoad("map", 2, "Booting world builder...");
+setLoad("range", 2, "Booting range/LOD...");
+loadLeviathanModel();
+setAuto(true);
+setMute(false);
+loadScene(1, false);
+
+const arm = async () => { await setAudio(!state.muted); window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); };
+window.addEventListener("pointerdown", arm);
+window.addEventListener("keydown", arm);
+

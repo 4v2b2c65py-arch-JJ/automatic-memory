@@ -1,0 +1,201 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nazarrik Dreamstream</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="bg-noise"></div>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="sigil" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <div class="brand-kicker">LIVE DREAM BROADCAST // NAZARICK SIGNAL</div>
+          <h1>NAZARRIK <em>DREAMSTREAM</em></h1>
+        </div>
+      </div>
+      <div class="top-status">
+        <div class="live-pill"><span class="dot"></span>LIVE</div>
+        <div class="clock" id="clock">--:--:--</div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="rune">◈</span>
+            <span id="sceneTitle">Dream Layer 1: Awakening</span>
+          </div>
+          <div class="panel-meta">
+            <span id="layerBadge" class="badge">LAYER 1</span>
+            <span id="seedBadge" class="badge muted">SEED ----</span>
+          </div>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div class="stream-layer image-layer">
+            <img id="dreamImage" alt="Nazarrik dream scene" />
+            <div class="vignette"></div>
+            <div class="scanlines"></div>
+            <div class="crt"></div>
+          </div>
+
+          <canvas id="worldCanvas" width="1280" height="720" aria-label="Nazarrik 3D world"></canvas>
+
+          <div class="world-hud" id="worldHud">
+            <div class="crosshair" aria-hidden="true"></div>
+            <div class="world-msg" id="worldMsg">NAZARRIK DOMAIN</div>
+            <div class="world-corner" id="worldCorner">
+              <b>NAZARICK DOMAIN</b><br>
+              <span id="hudChunk">Chunks: --</span><br>
+              <span id="hudRange">Range: --</span><br>
+              WASD move • Mouse look • Click strike
+            </div>
+          </div>
+
+          <div class="hud">
+            <div class="hud-left">
+              <div class="hud-block">
+                <div class="hud-label">OVERLORD</div>
+                <div class="hud-value red">NAZARRIK</div>
+              </div>
+              <div class="hud-block">
+                <div class="hud-label">MODE</div>
+                <div class="hud-value" id="modeLabel">DREAMSTREAM</div>
+              </div>
+            </div>
+            <div class="hud-right">
+              <div class="hud-block">
+                <div class="hud-label">VITALS</div>
+                <div class="bar"><div class="bar-fill" id="healthBar" style="width:100%"></div></div>
+              </div>
+              <div class="hud-block small">
+                <div class="hud-label">WAVE</div>
+                <div class="hud-value" id="waveValue">1</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="overlay-center" id="overlayCenter">
+            <div class="overlay-card">
+              <div class="overlay-title">NAZARRIK // OVERLORD</div>
+              <p id="overlayText">Summoning dream layer...</p>
+              <div class="overlay-sub">Enter the Nazarick domain to explore the 3D world.</div>
+            </div>
+          </div>
+
+          <!-- Title / Player / Asset Loader Screen -->
+          <div class="title-screen" id="titleScreen">
+            <div class="title-panel">
+              <div class="title-kicker">LEVIATHAN NOVEL DATASET // NAZARICK REALM</div>
+              <div class="title-main">NAZARRIK</div>
+              <div class="title-sub">OVERLORD OF THE GREAT TOMB</div>
+              <p class="title-lore" id="titleLore">
+                A sovereign undead overlord rules the Great Tomb of Nazarick. The realm is measured from novel data,
+                built in streamed chunks, and watched by an autonomous Nazarrik.
+              </p>
+
+              <div class="loader-grid">
+                <div class="loader-block">
+                  <div class="loader-head"><span>PLAYER ASSET</span><span id="loadPlayerPct">0%</span></div>
+                  <div class="loader-bar"><div class="loader-fill" id="loadPlayer" style="width:0%"></div></div>
+                  <div class="loader-note" id="loadPlayerNote">Awaiting initialization...</div>
+                </div>
+                <div class="loader-block">
+                  <div class="loader-head"><span>TEXTURE MAPS</span><span id="loadTexPct">0%</span></div>
+                  <div class="loader-bar"><div class="loader-fill" id="loadTex" style="width:0%"></div></div>
+                  <div class="loader-note" id="loadTexNote">Preparing material maps...</div>
+                </div>
+                <div class="loader-block">
+                  <div class="loader-head"><span>MAP BUILD / CHUNKS</span><span id="loadMapPct">0%</span></div>
+                  <div class="loader-bar"><div class="loader-fill" id="loadMap" style="width:0%"></div></div>
+                  <div class="loader-note" id="loadMapNote">Waiting for Leviathan model...</div>
+                </div>
+                <div class="loader-block">
+                  <div class="loader-head"><span>WORLD RANGE / LOD</span><span id="loadRangePct">0%</span></div>
+                  <div class="loader-bar"><div class="loader-fill" id="loadRange" style="width:0%"></div></div>
+                  <div class="loader-note" id="loadRangeNote">Calculating stream radius...</div>
+                </div>
+              </div>
+
+              <div class="title-stats" id="titleStats">
+                <div><span class="k">Model</span><span class="v" id="statModel">loading...</span></div>
+                <div><span class="k">Syntax</span><span class="v" id="statSyntax">pending</span></div>
+                <div><span class="k">Layout</span><span class="v" id="statLayout">measured by novel description</span></div>
+                <div><span class="k">Chunks</span><span class="v" id="statChunks">0/0</span></div>
+              </div>
+
+              <div class="title-actions">
+                <button id="btnEnterDomain" class="btn primary big">Enter Nazarick Domain</button>
+                <button id="btnHideTitle" class="btn">Return to Stream</button>
+              </div>
+              <div class="title-hint">Heavy local asset build: chunk mesh molding, texture maps, range LOD, and measured district placement.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="narration-bar">
+          <span class="narration-tag">NARRATION</span>
+          <p id="narrationText">Initializing the dream forge...</p>
+        </div>
+      </section>
+
+      <aside class="side panel">
+        <div class="panel-head compact">
+          <div class="panel-title"><span class="rune">⬡</span>CONTROL RITE</div>
+        </div>
+
+        <div class="controls">
+          <button id="btnNext" class="btn primary">Summon Next Layer</button>
+          <button id="btnAuto" class="btn">Auto-Stream: <span id="autoState">ON</span></button>
+          <button id="btnDomain" class="btn danger">Enter Nazarick Domain</button>
+          <button id="btnTitle" class="btn">Title / Loader</button>
+          <button id="btnMute" class="btn">Audio: <span id="muteState">ON</span></button>
+        </div>
+
+        <div class="field">
+          <label for="layerInput">Dream Layer (1-9)</label>
+          <input id="layerInput" type="range" min="1" max="9" value="1" />
+          <div class="field-row"><span>Shallow</span><span id="layerValue">1</span><span>Deep</span></div>
+        </div>
+
+        <div class="field">
+          <label for="promptBox">Live Scene Prompt (brain output)</label>
+          <textarea id="promptBox" rows="5" readonly></textarea>
+        </div>
+
+        <div class="field">
+          <label>Leviathan Model Import / Build</label>
+          <div class="model-status" id="modelStatus">Checking F:\leviathan model + dataset syntax...</div>
+        </div>
+
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">✶</span>DREAM LOG</div>
+        </div>
+        <ul class="log" id="dreamLog"></ul>
+
+        <div class="hint">
+          <strong>Domain controls:</strong> WASD move, mouse look, click/space strike, Shift sprint, R recover, Esc release.
+          3D world is imported from <code>F:\leviathan</code> novel/realm datasets and built with chunk streaming, LOD range, measured district placement, and autonomous Nazarrik.
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>F-drive local install • Free brains: local novel-data composer + Pollinations image stream • Three.js local</span>
+      <span class="footer-right">http://localhost:3030</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
