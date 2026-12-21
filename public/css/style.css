@@ -366,6 +366,7 @@ textarea {
 .slot:hover { border-color: #a45a48; background: #2a1a18; }
 .slot.filled { background: #3a1a16; border-color: #d8b26a; color: #f0d8b0; }
 .slot.empty { opacity: 0.5; }
+.slot.active-toggle { background: #3a1a16; border-color: #7fda8a; color: #7fda8a; box-shadow: 0 0 12px rgba(127,218,138,.35); }
 
 /* Scan panel */
 .scan-panel {

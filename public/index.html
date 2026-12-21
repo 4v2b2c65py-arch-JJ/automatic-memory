@@ -100,6 +100,11 @@
                 <div class="slot" id="slot3" data-slot="3">3</div>
               </div>
             </div>
+            <!-- Auto-walk toggle -->
+            <div class="hud-block auto-walk">
+              <div class="hud-label">AUTO-WALK</div>
+              <div class="slot" id="autoWalkToggle" data-toggle="autoWalk">OFF</div>
+            </div>
           </div>
 
           <!-- Scan control panel (manual area reveal) -->
@@ -284,6 +289,20 @@
           <div id="peerList" style="font-size:10px;color:#bbaea0;max-height:130px;overflow:auto;"></div>
         </div>
 
+        <!-- Yggdrasil world map stream fetcher -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">⟐</span>YGGDRASIL STREAM RITE</div>
+        </div>
+        <div class="field">
+          <label>Stream Feed URL</label>
+          <input id="yggUrl" type="text" placeholder="https://.../stream" />
+          <div class="field-row" style="margin-bottom:6px;">
+            <button id="btnFetchYgg" class="btn scan-go">Fetch Stream</button>
+            <button id="btnTpYgg" class="btn scan-go">TP to Yggdrasil</button>
+          </div>
+          <div id="yggLog" style="font-size:10px;color:#bbaea0;min-height:40px;"></div>
+        </div>
+
         <div class="hint">
           <strong>Domain controls:</strong> WASD move, mouse look, click/space strike, Shift sprint, R recover, Esc release.
           3D world is imported from <code>F:\leviathan</code> novel/realm datasets and built with chunk streaming, LOD range, measured district placement, and autonomous Nazarrik.
@@ -323,6 +342,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/js/app.js?v=20261221e"></script>
+  <script type="module" src="/js/app.js?v=20261221f"></script>
 </body>
 </html>

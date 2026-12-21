@@ -916,6 +916,13 @@ export class NazarrikWorld {
     this._miniMapCanvas = null;
     this._miniMapCtx = null;
     this._initMiniMap();
+    // Auto-walk + auto-TP state
+    this.autoWalk = false;
+    this.autoWalkSpeed = 6.0;
+    this.autoTpOnVoid = true;
+    this.autoTpOnLowHp = true;
+    this.autoTpLowHpThreshold = 20;
+    this._autoLastVoidWarn = 0;
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -947,6 +954,8 @@ export class NazarrikWorld {
         const n = Number(e.code.replace("Digit", ""));
         this._selectDest(n);
       }
+      // Auto-walk toggle
+      if (e.code === "KeyU") { e.preventDefault(); this.autoWalk = !this.autoWalk; this.onLog(`Auto-walk ${this.autoWalk ? "ON" : "OFF"}`); }
     };
     this._onKeyUp = (e) => {
       this.keys[e.code] = false;
@@ -1325,10 +1334,29 @@ export class NazarrikWorld {
     this.player.x += mx;
     this.player.z += mz;
 
-    const moving = (this.keys["KeyW"]||this.keys["KeyA"]||this.keys["KeyS"]||this.keys["KeyD"]);
+    // Auto-walk: move forward automatically at current yaw when enabled.
+    if (this.autoWalk) {
+      const awSpeed = this.autoWalkSpeed * dt;
+      this.player.x -= Math.sin(this.player.yaw) * awSpeed;
+      this.player.z -= Math.cos(this.player.yaw) * awSpeed;
+    }
+
+    const moving = (this.keys["KeyW"]||this.keys["KeyA"]||this.keys["KeyS"]||this.keys["KeyD"]||this.autoWalk);
     const bob = moving ? Math.sin(performance.now() / 120) * 0.055 : Math.sin(performance.now() / 500) * 0.012;
     this.player.y = 2.4 + bob;
     this.syncCamera();
+
+    // Auto-TP events: void entry and low health.
+    const dFromCenter = Math.hypot(this.player.x, this.player.z);
+    if (this.autoTpOnVoid && dFromCenter > 120 && this._tpCd <= 0 && performance.now() - this._autoLastVoidWarn > 5000) {
+      this._autoLastVoidWarn = performance.now();
+      this.teleport();
+      this.onLog("Auto-TP // void border crossed // displaced to safety.");
+    }
+    if (this.autoTpOnLowHp && this.player.hp > 0 && this.player.hp <= this.autoTpLowHpThreshold && this._tpCd <= 0) {
+      this.teleport();
+      this.onLog(`Auto-TP // low hp ${this.player.hp} // displaced to safety.`);
+    }
 
     // Teleport destination marker pulse while menu is open.
     const t = performance.now() * 0.001;
@@ -1942,6 +1970,19 @@ export class NazarrikWorld {
     this.scanComfort = base.region === "domain" ? 0.85 : 0.15;
     this._spawnTeleportEffect(new THREE.Vector3(base.x, base.y, base.z));
     this.onLog(`TP latched to base "${base.name}" at ${base.lat},${base.lng}.`);
+    this.emitState();
+    return true;
+  }
+
+  teleportToCoords(x, z) {
+    this.player.x = x;
+    this.player.z = z;
+    this.player.y = 2.4;
+    this._tpCd = 0.5;
+    this.flash = 0.4;
+    this.scanComfort = Math.hypot(x, z) > 120 ? 0.15 : 0.85;
+    this._spawnTeleportEffect(new THREE.Vector3(x, this.player.y, z));
+    this.onLog(`TP // moved to ${x.toFixed(0)}, ${z.toFixed(0)}.`);
     this.emitState();
     return true;
   }

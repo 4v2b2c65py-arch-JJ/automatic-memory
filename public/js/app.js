@@ -528,6 +528,31 @@ if (scanClose) scanClose.addEventListener("click", () => {
   scanPanel.classList.add("hidden");
 });
 
+// Auto-walk toggle wiring
+const autoWalkToggle = el("autoWalkToggle");
+if (autoWalkToggle) {
+  autoWalkToggle.addEventListener("click", () => {
+    domain.autoWalk = !domain.autoWalk;
+    autoWalkToggle.textContent = domain.autoWalk ? "ON" : "OFF";
+    autoWalkToggle.classList.toggle("active-toggle", domain.autoWalk);
+    chat(`Auto-walk ${domain.autoWalk ? "ON" : "OFF"}`, "system");
+  });
+  // Reflect initial state
+  autoWalkToggle.textContent = domain.autoWalk ? "ON" : "OFF";
+  autoWalkToggle.classList.toggle("active-toggle", domain.autoWalk);
+}
+
+// Sync auto-walk state to UI periodically
+setInterval(() => {
+  if (domain && autoWalkToggle) {
+    const on = !!domain.autoWalk;
+    if (autoWalkToggle.textContent !== (on ? "ON" : "OFF")) {
+      autoWalkToggle.textContent = on ? "ON" : "OFF";
+      autoWalkToggle.classList.toggle("active-toggle", on);
+    }
+  }
+}, 500);
+
 // Script panel wiring
 const scriptSrc = el("scriptSrc");
 const btnLoadScript = el("btnLoadScript");
@@ -605,6 +630,55 @@ if (btnCopyIP) btnCopyIP.addEventListener("click", () => {
   navigator.clipboard.writeText(ip).then(() => {
     chat(`IP copied to clipboard: ${ip}`, "system");
   }).catch(() => {});
+});
+
+// ---- Yggdrasil world map stream fetcher ----
+const yggUrl = el("yggUrl");
+const yggLog = el("yggLog");
+const btnFetchYgg = el("btnFetchYgg");
+const btnTpYgg = el("btnTpYgg");
+let yggStreamData = null;
+
+if (btnFetchYgg) btnFetchYgg.addEventListener("click", async () => {
+  const url = yggUrl?.value?.trim();
+  if (!url) { yggLog.textContent = "No stream URL provided."; return; }
+  yggLog.textContent = "Fetching Yggdrasil stream feed...";
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    const text = await res.text();
+    yggStreamData = { url, raw: text, fetchedAt: Date.now() };
+    // Try to extract map coordinates from common stream formats
+    const coordMatch = text.match(/([-]?\d+\.?\d*)\s*[,:\s]\s*([-]?\d+\.?\d*)/);
+    const xMatch = text.match(/x[:\s=]+([-]?\d+\.?\d*)/i);
+    const zMatch = text.match(/z[:\s=]+([-]?\d+\.?\d*)/i);
+    let info = "";
+    if (xMatch && zMatch) {
+      info = `Found coords: X=${xMatch[1]}, Z=${zMatch[1]}`;
+      yggStreamData.x = parseFloat(xMatch[1]);
+      yggStreamData.z = parseFloat(zMatch[1]);
+    } else if (coordMatch) {
+      info = `Found coords: X=${coordMatch[1]}, Z=${coordMatch[2]}`;
+      yggStreamData.x = parseFloat(coordMatch[1]);
+      yggStreamData.z = parseFloat(coordMatch[2]);
+    } else {
+      info = "No coordinates found in feed. Raw length: " + text.length + " chars.";
+    }
+    yggLog.textContent = `Stream fetched (${text.length} bytes). ${info}`;
+    chat(`Yggdrasil stream fetched from ${url}. ${info}`, "system");
+  } catch (e) {
+    yggLog.textContent = `Fetch failed: ${e.message}`;
+    chat(`Yggdrasil fetch failed: ${e.message}`, "system");
+  }
+});
+
+if (btnTpYgg) btnTpYgg.addEventListener("click", () => {
+  if (!yggStreamData || yggStreamData.x === undefined || yggStreamData.z === undefined) {
+    yggLog.textContent = "No stream coordinates fetched yet. Click Fetch Stream first.";
+    return;
+  }
+  domain.teleportToCoords(yggStreamData.x, yggStreamData.z);
+  yggLog.textContent = `TP'd to ${yggStreamData.x.toFixed(0)}, ${yggStreamData.z.toFixed(0)} from stream feed.`;
+  chat(`TP'd to Yggdrasil stream coords ${yggStreamData.x.toFixed(0)}, ${yggStreamData.z.toFixed(0)}`, "system");
 });
 
 // Manual scan hotkey: press M
