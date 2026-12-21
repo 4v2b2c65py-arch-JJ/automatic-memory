@@ -442,4 +442,19 @@ textarea {
 /* GM server IP strap */
 #serverIpDisplay { background: #0a0707; border: 1px solid #3f2d2a; padding: 6px; border-radius: 3px; color: #7fda8a; font-weight: 700; }
 
+/* User directory peer entries */
+#peerList .peer-entry { padding: 4px 6px; border-bottom: 1px solid #3a2826; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+#peerList .peer-entry:hover { background: #2a1a18; }
+#peerList .peer-entry.connected { color: #7fda8a; }
+#peerList .peer-entry.connecting { color: #d8b26a; }
+#peerList .peer-btn { appearance: none; border: 1px solid #5a3a34; background: #1e1615; color: #efe2cb; font-size: 10px; padding: 2px 6px; border-radius: 3px; cursor: pointer; margin-left: 4px; }
+#peerList .peer-btn:hover { border-color: #a45a48; }
+#peerList .peer-btn.connected { border-color: #7fda8a; background: #2a2a2a; color: #7fda8a; }
+#peerList .peer-btn.error { border-color: #d94a3a; color: #d94a3a; }
+
+/* Player name */
+#playerName { flex: 1; background: #0f0c0c; color: #d8ccb8; border: 1px solid #3f2d2a; padding: 6px; font: inherit; font-size: 11px; margin: 4px 0; }
+#peerName, #peerIp { background: #0f0c0c; color: #d8ccb8; border: 1px solid #3f2d2a; padding: 4px 6px; font: inherit; font-size: 10px; margin: 4px 0 0 0; }
+
+
 

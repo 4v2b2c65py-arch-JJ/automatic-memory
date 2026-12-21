@@ -253,6 +253,32 @@
           <div id="myIpDisplay" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#7fda8a;min-height:20px;word-break:break-all;">my ip: --.--.--.--</div>
         </div>
 
+        <!-- Player name registration -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">✦</span>PLAYER NAME RITE</div>
+        </div>
+        <div class="field">
+          <label for="playerName">Register Name</label>
+          <div class="field-row" style="margin-bottom:6px;">
+            <input id="playerName" type="text" placeholder="Your name..." maxlength="16" style="flex:1;" />
+            <button id="btnRegisterName" class="btn scan-go">Register</button>
+          </div>
+          <div id="playerNameDisplay" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#d8b26a;min-height:20px;">Name: --</div>
+        </div>
+
+        <!-- User directory: add peers by name + WebRTC IP -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">⌘</span>USER DIRECTORY</div>
+        </div>
+        <div class="field">
+          <div class="field-row" style="margin-bottom:6px;">
+            <input id="peerName" type="text" placeholder="Peer name" maxlength="16" style="flex:1;" />
+            <input id="peerIp" type="text" placeholder="Peer WebRTC IP" style="flex:1;" />
+            <button id="btnAddPeer" class="btn scan-go">Add</button>
+          </div>
+          <div id="peerList" style="font-size:10px;color:#bbaea0;max-height:130px;overflow:auto;"></div>
+        </div>
+
         <div class="hint">
           <strong>Domain controls:</strong> WASD move, mouse look, click/space strike, Shift sprint, R recover, Esc release.
           3D world is imported from <code>F:\leviathan</code> novel/realm datasets and built with chunk streaming, LOD range, measured district placement, and autonomous Nazarrik.

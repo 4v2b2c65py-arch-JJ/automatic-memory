@@ -596,24 +596,6 @@ function renderBaseList() {
   });
 });
 
-// Chat / NPC comm wiring
-if (btnChatSend) btnChatSend.addEventListener("click", () => {
-  const msg = chatInput?.value?.trim();
-  if (!msg) return;
-  chat(msg, "me");
-  chatInput.value = "";
-  npcReply(msg);
-});
-if (chatInput) chatInput.addEventListener("keydown", (e) => {
-  if (e.code === "Enter") {
-    const msg = chatInput.value.trim();
-    if (!msg) return;
-    chat(msg, "me");
-    chatInput.value = "";
-    npcReply(msg);
-  }
-});
-
 // GM server IP strap wiring
 if (btnFetchIP) btnFetchIP.addEventListener("click", fetchPublicIP);
 if (btnMyIP) btnMyIP.addEventListener("click", fetchMyIP);
@@ -632,6 +614,192 @@ window.addEventListener("keydown", (e) => {
     if (tag !== "INPUT" && tag !== "TEXTAREA") domain.manualScan();
   }
 });
+
+// ---- Player name registration ----
+const playerNameInput = el("playerName");
+const btnRegisterName = el("btnRegisterName");
+const playerNameDisplay = el("playerNameDisplay");
+let playerName = localStorage.getItem("nazarrik_player_name") || "";
+if (playerName && playerNameInput) playerNameInput.value = playerName;
+if (playerName && playerNameDisplay) playerNameDisplay.textContent = `Name: ${playerName}`;
+if (btnRegisterName && playerNameInput && playerNameDisplay) {
+  btnRegisterName.addEventListener("click", () => {
+    const name = playerNameInput.value.trim();
+    if (!name) return;
+    playerName = name;
+    localStorage.setItem("nazarrik_player_name", name);
+    playerNameDisplay.textContent = `Name: ${name}`;
+    chat(`Registered as ${name}`, "system");
+  });
+}
+
+// ---- User directory + WebRTC P2P messaging ----
+const peerNameInput = el("peerName");
+const peerIpInput = el("peerIp");
+const btnAddPeer = el("btnAddPeer");
+const peerList = el("peerList");
+let peers = JSON.parse(localStorage.getItem("nazarrik_peers") || "[]");
+let peerConns = new Map(); // name -> { pc, dc, offerSdp }
+
+function renderPeerList() {
+  if (!peerList) return;
+  peerList.innerHTML = "";
+  peers.forEach(p => {
+    const div = document.createElement("div");
+    div.className = `peer-entry ${p.connected ? "connected" : p.connecting ? "connecting" : ""}`;
+    const stateKey = p.connected ? "Connected" : p.connecting ? "Connecting…" : "Idle";
+    div.innerHTML = `
+      <span title="${p.ip}">${p.name} (${p.ip}) <b>${stateKey}</b></span>
+      <button class="peer-btn ${p.connected ? "connected" : ""}" data-name="${p.name}">${p.connected ? "Msg" : "Connect"}</button>
+      ${!p.offerSdp ? `<button class="peer-btn" data-name="${p.name}" data-action="offer">Offer</button>` : `<button class="peer-btn" data-name="${p.name}" data-action="answer">Answer</button>`}
+    `;
+    peerList.appendChild(div);
+  });
+  peerList.querySelectorAll(".peer-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.name;
+      const action = btn.dataset.action;
+      if (action === "offer") createOffer(name);
+      else if (action === "answer") createAnswer(name);
+      else connectPeer(name);
+    });
+  });
+}
+
+function savePeers() {
+  localStorage.setItem("nazarrik_peers", JSON.stringify(peers));
+  renderPeerList();
+}
+
+if (btnAddPeer && peerNameInput && peerIpInput) {
+  btnAddPeer.addEventListener("click", () => {
+    const name = peerNameInput.value.trim();
+    const ip = peerIpInput.value.trim();
+    if (!name || !ip) return;
+    if (peers.find(p => p.name === name)) { chat(`Peer ${name} already added`, "system"); return; }
+    peers.push({ name, ip, connected: false, connecting: false });
+    peerNameInput.value = ""; peerIpInput.value = "";
+    savePeers();
+    chat(`Added peer ${name} @ ${ip}`, "system");
+  });
+}
+
+function getPeer(name) { return peers.find(p => p.name === name); }
+
+async function createOffer(name) {
+  const p = getPeer(name); if (!p) return;
+  try {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    const dc = pc.createDataChannel("chat");
+    dc.onopen = () => { p.connected = true; p.connecting = false; savePeers(); chat(`P2P connected to ${name}`, "system"); };
+    dc.onmessage = (e) => chat(`[${name}] ${e.data}`, "npc");
+    dc.onclose = () => { p.connected = false; savePeers(); chat(`Disconnected from ${name}`, "system"); };
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) {
+        const sdp = pc.localDescription.sdp;
+        p.offerSdp = sdp; p.pc = pc; p.dc = dc; savePeers();
+        chat(`Offer SDP for ${name} ready — share it with them`, "system");
+      }
+    };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    p.connecting = true; savePeers();
+  } catch (e) { chat(`Offer failed for ${name}: ${e.message}`, "system"); }
+}
+
+async function setRemoteSdp(name, sdpText) {
+  const p = getPeer(name); if (!p) return;
+  try {
+    const desc = { type: p.offerSdp ? "answer" : "offer", sdp: sdpText };
+    await p.pc.setRemoteDescription(desc);
+    if (desc.type === "offer") {
+      const answer = await p.pc.createAnswer();
+      await p.pc.setLocalDescription(answer);
+      p.answerSdp = p.pc.localDescription.sdp;
+      chat(`Answer SDP for ${name} ready — share it back`, "system");
+    }
+    p.connected = true; savePeers();
+  } catch (e) { chat(`SDP failed for ${name}: ${e.message}`, "system"); }
+}
+
+async function createAnswer(name) {
+  const p = getPeer(name); if (!p || !p.offerSdp) return;
+  try {
+    const desc = { type: "offer", sdp: p.offerSdp };
+    await p.pc.setRemoteDescription(desc);
+    const answer = await p.pc.createAnswer();
+    await p.pc.setLocalDescription(answer);
+    p.answerSdp = p.pc.localDescription.sdp;
+    p.connected = true; savePeers();
+    chat(`Answer SDP for ${name} ready — share it back`, "system");
+  } catch (e) { chat(`Answer failed for ${name}: ${e.message}`, "system"); }
+}
+
+function connectPeer(name) {
+  const p = getPeer(name); if (!p) return;
+  if (!window.RTCPeerConnection) { chat("WebRTC not supported", "system"); return; }
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+  const dc = pc.createDataChannel("chat");
+  dc.onopen = () => { p.connected = true; p.connecting = false; p.pc = pc; p.dc = dc; savePeers(); chat(`P2P connected to ${name}`, "system"); };
+  dc.onmessage = (e) => chat(`[${name}] ${e.data}`, "npc");
+  dc.onclose = () => { p.connected = false; savePeers(); chat(`Disconnected from ${name}`, "system"); };
+  pc.onicecandidate = (e) => {
+    if (!e.candidate) {
+      p.localSdp = pc.localDescription.sdp;
+      savePeers();
+      chat(`Local SDP for ${name} ready — send them your SDP`, "system");
+    }
+  };
+  pc.createOffer().then(o => pc.setLocalDescription(o)).catch(e => chat(`Connect offer failed: ${e.message}`, "system"));
+}
+
+// ---- Global broadcast chat (send to all connected peers) ----
+function broadcastChat(msg) {
+  peers.forEach(p => {
+    if (p.connected && p.dc) p.dc.send(`${playerName || "anon"}: ${msg}`);
+  });
+}
+
+renderPeerList();
+
+// Wire chat send to also broadcast to P2P peers
+const _origBtnChatSend = btnChatSend?.onclick;
+if (btnChatSend) {
+  const handler = () => {
+    const msg = chatInput?.value?.trim();
+    if (!msg) return;
+    chat(msg, "me");
+    broadcastChat(msg);
+    chatInput.value = "";
+    npcReply(msg);
+  };
+  btnChatSend.onclick = null;
+  btnChatSend.addEventListener("click", handler);
+}
+if (chatInput) {
+  chatInput.removeEventListener("keydown", chatInput._keydownHandler);
+  chatInput._keydownHandler = (e) => {
+    if (e.code === "Enter") {
+      const msg = chatInput.value.trim();
+      if (!msg) return;
+      chat(msg, "me");
+      broadcastChat(msg);
+      chatInput.value = "";
+      npcReply(msg);
+    }
+  };
+  chatInput.addEventListener("keydown", chatInput._keydownHandler);
+}
+
+// Manual SDP paste UI (minimal, in chat)
+window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyP" && e.ctrlKey && !e.metaKey && !e.altKey) {
+    const sdp = prompt("Paste remote SDP (offer/answer):");
+    const target = prompt("Target peer name:");
+    if (sdp && target) setRemoteSdp(target, sdp);
+  }
+});
+
 
 
 
