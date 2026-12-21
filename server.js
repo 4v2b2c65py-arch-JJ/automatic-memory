@@ -8,7 +8,7 @@ const LEVIATHAN_ROOT = process.env.LEVIATHAN_ROOT || "F:\\leviathan";
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public"), { maxAge: 0, etag: false }));
-app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build"), { maxAge: "1h" }));
+app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build"), { maxAge: 0, etag: false }));
 
 const lore = {
   name: "Nazarrik",

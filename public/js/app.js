@@ -409,6 +409,35 @@ setAuto(true);
 setMute(false);
 loadScene(1, false);
 
+// Aggressive auto-engage domain as player discovery.
+// Retries every 2s until the 3D world is active so new players joining
+// see the domain already running — no button gate, no backend blocking.
+let _domainEngageTries = 0;
+const _domainEngage = setInterval(() => {
+  if (state.domain || _domainEngageTries > 60) {
+    clearInterval(_domainEngage);
+    return;
+  }
+  _domainEngageTries++;
+  // World is ready when chunks have loaded or fallback world is in place
+  if (domain.worldModel || domain.streamState.total > 0) {
+    setDomain(true);
+    overlayText.textContent = "Player discovery active — walk the 3D world. WASD move • Mouse look • T teleport.";
+    log("<strong>Auto</strong> Domain engaged as player discovery (retry #" + _domainEngageTries + ").");
+  } else {
+    overlayText.textContent = "Loading world assets for player discovery... (#" + _domainEngageTries + ")";
+    log("<strong>Auto</strong> Waiting for world assets to load before domain engage (#" + _domainEngageTries + ").");
+  }
+}, 2000);
+
+// Heartbeat: keep domain active for any player joining, re-engage if it drops.
+setInterval(() => {
+  if (!state.domain && domain && (domain.worldModel || domain.streamState.total > 0)) {
+    setDomain(true);
+    log("<strong>Heartbeat</strong> Domain re-engaged for player discovery.");
+  }
+}, 5000);
+
 const arm = async () => { await setAudio(!state.muted); window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); };
 window.addEventListener("pointerdown", arm);
 window.addEventListener("keydown", arm);
