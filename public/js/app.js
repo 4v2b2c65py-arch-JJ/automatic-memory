@@ -383,6 +383,40 @@ document.getElementById("tpGrid")?.addEventListener("click", (e) => {
   if (!Number.isNaN(n)) domain._selectDest(n);
 });
 
+// Scan panel UI wiring
+const scanPanel = el("scanPanel");
+const scanBtn = el("scanBtn");
+const scanMinimize = el("scanMinimize");
+const scanClose = el("scanClose");
+const scanBody = el("scanPanel")?.querySelector(".scan-panel-body");
+if (scanBtn) scanBtn.addEventListener("click", () => { domain.manualScan(); });
+if (scanMinimize && scanBody) scanMinimize.addEventListener("click", () => {
+  const hidden = scanBody.classList.toggle("hidden");
+  scanMinimize.textContent = hidden ? "+" : "—";
+});
+if (scanClose) scanClose.addEventListener("click", () => {
+  scanPanel.classList.add("hidden");
+});
+
+// Item slot clicks (equip/inspect placeholder)
+["slot1","slot2","slot3"].forEach((id, i) => {
+  const s = el(id);
+  if (s) s.addEventListener("click", () => {
+    const item = domain.itemSlots[i];
+    s.classList.toggle("filled", !!item);
+    s.title = item ? `Slot ${i+1}: ${item}` : `Slot ${i+1} empty`;
+  });
+});
+
+// Manual scan hotkey: press M
+window.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag !== "INPUT" && tag !== "TEXTAREA") domain.manualScan();
+  }
+});
+
+
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && state.domain) {

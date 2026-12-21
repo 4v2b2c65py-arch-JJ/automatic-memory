@@ -78,11 +78,37 @@
                 <div class="hud-label">VITALS</div>
                 <div class="bar"><div class="bar-fill" id="healthBar" style="width:100%"></div></div>
               </div>
-              <div class="hud-block small">
-                <div class="hud-label">WAVE</div>
-                <div class="hud-value" id="waveValue">1</div>
+            <div class="hud-block small">
+              <div class="hud-label">WAVE</div>
+              <div class="hud-value" id="waveValue">1</div>
+            </div>
+            <!-- Player item slots -->
+            <div class="hud-block item-slots">
+              <div class="hud-label">SLOTS</div>
+              <div class="slot-row">
+                <div class="slot" id="slot1" data-slot="1">1</div>
+                <div class="slot" id="slot2" data-slot="2">2</div>
+                <div class="slot" id="slot3" data-slot="3">3</div>
               </div>
             </div>
+          </div>
+
+          <!-- Scan control panel (manual area reveal) -->
+          <div class="scan-panel" id="scanPanel">
+            <div class="scan-panel-head">
+              <div class="scan-title">AREA SCAN // MANUAL RITE</div>
+              <div class="scan-controls">
+                <button id="scanMinimize" class="scan-btn scan-min">—</button>
+                <button id="scanClose" class="scan-btn scan-close">✕</button>
+              </div>
+            </div>
+            <div class="scan-panel-body">
+              <div class="scan-hint">Click SCAN to pulse reveal around you. Comfort zone glows when safe.</div>
+              <button id="scanBtn" class="scan-btn scan-go">SCAN AREA</button>
+              <div class="scan-status" id="scanStatus">Idle — outside void border</div>
+              <div class="scan-comfort" id="scanComfort">Comfort: <span id="comfortValue">--</span></div>
+            </div>
+          </div>
           </div>
 
           <div class="overlay-center" id="overlayCenter">

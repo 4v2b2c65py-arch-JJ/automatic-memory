@@ -884,6 +884,10 @@ export class NazarrikWorld {
     this._tpCd = 0;
     this._tpSelected = null;
     this._procEnemyT = 0;
+    this.itemSlots = [null, null, null];
+    this.scanComfort = 0;
+    this.scanCd = 0;
+    this.scanPulse = 0;
     this._brainPulse = 0;
     this._fusion = 0;
     this._streamSeed = 1;
@@ -896,6 +900,11 @@ export class NazarrikWorld {
     this._pointerKey = "nazarrik_pointer_map";
     this._pointerSyncT = 0;
     this._loadPointerMap();
+    this.itemSlots = [null, null, null];
+    this.scanPanelOpen = true;
+    this.scanComfort = 0;
+    this.scanCd = 0;
+    this.scanPulse = 0;
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -1275,6 +1284,8 @@ export class NazarrikWorld {
     if (this.flash > 0) this.flash -= dt;
     if (this.damageFlash > 0) this.damageFlash -= dt;
     if (this._tpCd > 0) this._tpCd -= dt;
+    if (this.scanCd > 0) this.scanCd -= dt;
+    if (this.scanPulse > 0) this.scanPulse -= dt;
     if (this.messageT > 0) this.messageT -= dt;
 
     this.weapon.position.z += ( -0.6 - this.weapon.position.z ) * Math.min(1, dt * 10);
@@ -1326,6 +1337,7 @@ export class NazarrikWorld {
     this._updateEffects(dt);
     this._updateLidar(dt);
     this._updatePointerMap(dt);
+    this._updateScanComfort(dt);
   }
 
   _updateStreaming() {
@@ -1766,6 +1778,82 @@ export class NazarrikWorld {
         for (const p of parsed.points) this._pointerMap.set(p.key, p);
       }
     } catch (e) { /* ignore */ }
+  }
+
+  manualScan() {
+    // Manual area reveal: player clicks SCAN to pulse a wide detection around them,
+    // lighting up structures outside the void border so they can see what's there.
+    if (this.scanCd > 0 || this.player.dead) return;
+    const cam = this.camera;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const origin = new THREE.Vector3();
+    cam.getWorldPosition(origin);
+    origin.y += 0.6;
+
+    this.scanCd = 6.0;      // 6s cooldown between manual scans
+    this.scanPulse = 1.0;   // pulse visual lasts 1s
+    const radius = 120;     // wide reveal radius
+    const hits = [];
+    this.scene.traverse((o) => {
+      if (!o.isMesh || o.userData.isTpMarker) return;
+      const d = o.position.distanceTo(origin);
+      if (d <= radius) hits.push({ obj: o, dist: d });
+    });
+    // Sort nearest first, reveal up to 40 objects per scan
+    hits.sort((a, b) => a.dist - b.dist);
+    let revealed = 0;
+    for (const h of hits) {
+      if (revealed >= 40) break;
+      const o = h.obj;
+      this.lidarRevealed.add(o);
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach(m => { if (m.emissive) m.emissive.setHex(0x4a3a2a); });
+        else if (o.material.emissive) o.material.emissive.setHex(0x4a3a2a);
+      }
+      // Record in pointer map too
+      const key = o.name || `obj-${o.id}`;
+      const already = this._pointerMap.get(key);
+      this._pointerMap.set(key, {
+        key, x: Number(o.position.x.toFixed(2)), y: Number(o.position.y.toFixed(2)),
+        z: Number(o.position.z.toFixed(2)), region: o.userData.region || "procedural",
+        objectId: o.id, lastLook: performance.now(), count: already ? already.count + 1 : 1
+      });
+      revealed++;
+    }
+    this._savePointerMap();
+    const p = this.player;
+    const d = Math.hypot(p.x, p.z);
+    this.scanComfort = d > 120 ? 0.2 : 0.8; // comfort higher inside designed domain
+    this.onLog(`Manual scan // revealed ${revealed} objects within ${radius}m. Comfort ${(this.scanComfort*100).toFixed(0)}%.`);
+    this.emitState();
+  }
+
+  _updateScanComfort(dt) {
+    // Comfort zone: inside the designed domain (120 radius) is comfortable; outside = void.
+    const p = this.player;
+    const d = Math.hypot(p.x, p.z);
+    const target = d > 120 ? 0.15 : 0.85;
+    this.scanComfort += (target - this.scanComfort) * Math.min(1, dt * 0.5);
+    // Update UI comfort text color
+    const el = (id) => document.getElementById(id);
+    const cv = el("comfortValue");
+    const cc = el("scanComfort");
+    if (cv) cv.textContent = (this.scanComfort * 100).toFixed(0) + "%";
+    if (cc) cc.className = "scan-comfort" + (this.scanComfort > 0.5 ? " safe" : " void");
+    const st = el("scanStatus");
+    if (st) st.textContent = this.scanCd > 0 ? `Scan cooldown ${Math.ceil(this.scanCd)}s` : `Ready — comfort ${(this.scanComfort*100).toFixed(0)}%`;
+    // Fade emissive on revealed objects over time so they return to dark when out of view
+    const fade = dt * 0.3;
+    this.lidarRevealed.forEach(o => {
+      if (!o || !o.material) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m && m.emissive && m.emissive.getHex() > 0) {
+        const cur = m.emissive.getHex();
+        const next = Math.max(0, cur - Math.floor(fade * 400000));
+        m.emissive.setHex(next);
+      }
+    });
   }
 
   _updateEffects(dt) {
