@@ -426,4 +426,20 @@ textarea {
 #baseList .base-entry.latched { color: #7fda8a; }
 #scriptSrc { width: 100%; background: #0f0c0c; color: #d8ccb8; border: 1px solid #3f2d2a; padding: 6px; font: inherit; font-size: 11px; margin: 4px 0; }
 
+/* Chat log + NPC comm */
+.chat-log {
+  height: 150px; overflow-y: auto; border: 1px solid #3a2826;
+  background: rgba(0,0,0,.4); padding: 8px; font-family: "IBM Plex Mono", monospace;
+  font-size: 10px; color: #d8cbbb; margin-bottom: 6px; display: flex; flex-direction: column-reverse;
+}
+.chat-log .entry { margin: 3px 0; padding: 2px 4px; border-left: 2px solid #5a2a24; white-space: pre-wrap; }
+.chat-log .entry.me { border-left-color: #d8b26a; color: #f0d8b0; }
+.chat-log .entry.npc { border-left-color: #ff4a3a; color: #ff8a6a; }
+.chat-log .entry.system { border-left-color: #7fda8a; color: #7fda8a; font-size: 9px; opacity: 0.8; }
+.chat-input-field { display: flex; gap: 6px; margin-bottom: 6px; }
+.chat-input-field input { flex: 1; background: #0f0c0c; color: #d8ccb8; border: 1px solid #3f2d2a; padding: 6px; font: inherit; font-size: 11px; }
+
+/* GM server IP strap */
+#serverIpDisplay { background: #0a0707; border: 1px solid #3f2d2a; padding: 6px; border-radius: 3px; color: #7fda8a; font-weight: 700; }
+
 

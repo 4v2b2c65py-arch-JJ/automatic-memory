@@ -230,9 +230,26 @@
         </div>
 
         <div class="panel-head compact inner">
-          <div class="panel-title"><span class="rune">✶</span>DREAM LOG</div>
+          <div class="panel-title"><span class="rune">✶</span>CHAT // NPC COMM</div>
         </div>
-        <ul class="log" id="dreamLog"></ul>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="field chat-input-field">
+          <label for="chatInput">Say to Nazarrik</label>
+          <input id="chatInput" type="text" placeholder="Type a message..." />
+          <button id="btnChatSend" class="btn scan-go">Send</button>
+        </div>
+
+        <!-- GM server IP strap: fetch public connect address for players -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">⌖</span>GM STRAP // SERVER IP</div>
+        </div>
+        <div class="field">
+          <div class="field-row" style="margin-bottom:6px;">
+            <button id="btnFetchIP" class="btn scan-go">Fetch Public IP</button>
+            <button id="btnCopyIP" class="btn scan-go">Copy</button>
+          </div>
+          <div id="serverIpDisplay" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#bbaea0;min-height:20px;word-break:break-all;">--.--.--.--</div>
+        </div>
 
         <div class="hint">
           <strong>Domain controls:</strong> WASD move, mouse look, click/space strike, Shift sprint, R recover, Esc release.

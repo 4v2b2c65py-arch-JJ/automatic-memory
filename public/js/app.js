@@ -54,6 +54,14 @@ const loadTexNote = el("loadTexNote");
 const loadMapNote = el("loadMapNote");
 const loadRangeNote = el("loadRangeNote");
 
+// Chat / NPC comm elements
+const chatLog = el("chatLog");
+const chatInput = el("chatInput");
+const btnChatSend = el("btnChatSend");
+const serverIpDisplay = el("serverIpDisplay");
+const btnFetchIP = el("btnFetchIP");
+const btnCopyIP = el("btnCopyIP");
+
 const state = {
   layer: 1,
   auto: true,
@@ -66,11 +74,61 @@ const state = {
 };
 
 function log(msg) {
-  const li = document.createElement("li");
+  const li = document.createElement("div");
   const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  li.innerHTML = `<span class="t">${t}</span>${msg}`;
-  dreamLog.prepend(li);
-  while (dreamLog.children.length > 60) dreamLog.removeChild(dreamLog.lastChild);
+  li.className = "entry system";
+  li.textContent = `[${t}] ${msg}`;
+  if (chatLog) chatLog.prepend(li);
+  while (chatLog && chatLog.children.length > 60) chatLog.removeChild(chatLog.lastChild);
+}
+
+function chat(msg, type = "system") {
+  if (!chatLog) return;
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const div = document.createElement("div");
+  div.className = `entry ${type}`;
+  div.textContent = `[${t}] ${msg}`;
+  chatLog.prepend(div);
+  while (chatLog.children.length > 80) chatLog.removeChild(chatLog.lastChild);
+}
+
+function npcSpeak(text) {
+  chat(text, "npc");
+  if (!state.muted && ("speechSynthesis" in window)) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9; u.pitch = 0.6; u.volume = 0.9;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(v => /en/i.test(v.lang) && /male|david|mark|george|daniel/i.test(v.name)) || voices.find(v => /en/i.test(v.lang));
+    if (preferred) u.voice = preferred;
+    window.speechSynthesis.speak(u);
+  }
+}
+
+function npcReply(msg) {
+  const m = msg.toLowerCase();
+  let reply = "The Overlord does not answer mortals lightly.";
+  if (m.includes("hello") || m.includes("hi ") || m.includes("greet")) reply = "Greetings, servant. The Great Tomb observes you.";
+  else if (m.includes("where") || m.includes("location")) reply = "You walk the measured districts beyond the throne axis.";
+  else if (m.includes("base") || m.includes("home")) reply = "A base is a tether in the void. Save one, and I shall recall it.";
+  else if (m.includes("scan") || m.includes("see")) reply = "The lidar reveals what eyes cannot. Use it wisely.";
+  else if (m.includes("help")) reply = "Commands: hello, where, base, scan, teleport. The Overlord listens.";
+  else if (m.includes("ip") || m.includes("connect") || m.includes("server")) reply = "The server strap shows the public address. Share it with your kin.";
+  chat(reply, "npc");
+}
+
+async function fetchPublicIP() {
+  if (!serverIpDisplay) return;
+  serverIpDisplay.textContent = "Fetching...";
+  try {
+    const res = await fetch("https://api.ipify.org?format=json", { cache: "no-store" });
+    const data = await res.json();
+    serverIpDisplay.textContent = data.ip || "unknown";
+    chat(`Public IP strap: ${data.ip}`, "system");
+  } catch (e) {
+    serverIpDisplay.textContent = "unavailable";
+    chat(`IP fetch failed: ${e.message}`, "system");
+  }
 }
 
 function setClock() { clockEl.textContent = new Date().toLocaleTimeString([], { hour12: false }); }
@@ -467,6 +525,34 @@ function renderBaseList() {
   });
 });
 
+// Chat / NPC comm wiring
+if (btnChatSend) btnChatSend.addEventListener("click", () => {
+  const msg = chatInput?.value?.trim();
+  if (!msg) return;
+  chat(msg, "me");
+  chatInput.value = "";
+  npcReply(msg);
+});
+if (chatInput) chatInput.addEventListener("keydown", (e) => {
+  if (e.code === "Enter") {
+    const msg = chatInput.value.trim();
+    if (!msg) return;
+    chat(msg, "me");
+    chatInput.value = "";
+    npcReply(msg);
+  }
+});
+
+// GM server IP strap wiring
+if (btnFetchIP) btnFetchIP.addEventListener("click", fetchPublicIP);
+if (btnCopyIP) btnCopyIP.addEventListener("click", () => {
+  const ip = serverIpDisplay?.textContent;
+  if (!ip || ip === "--.--.--.--" || ip === "Fetching..." || ip === "unavailable") return;
+  navigator.clipboard.writeText(ip).then(() => {
+    chat(`Server IP copied to clipboard: ${ip}`, "system");
+  }).catch(() => {});
+});
+
 // Manual scan hotkey: press M
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -517,6 +603,7 @@ const _domainEngage = setInterval(() => {
     setDomain(true);
     overlayText.textContent = "Player discovery active — walk the 3D world. WASD move • Mouse look • T teleport.";
     log("<strong>Auto</strong> Domain engaged as player discovery (retry #" + _domainEngageTries + ").");
+    if (_domainEngageTries === 1) npcSpeak("Greetings, servant. The Great Tomb observes you. Speak in chat, save a base, and I shall recall it.");
     renderBaseList();
   } else {
     overlayText.textContent = "Loading world assets for player discovery... (#" + _domainEngageTries + ")";
