@@ -116,7 +116,6 @@ export class NazarrikWorld {
     this.playerLight.position.set(0, 1.6, 0);
     this.playerLight.castShadow = false;
     this.camera.add(this.playerLight);
-    this.scene.add(this.playerLight);
 
     this.worldGroup = new THREE.Group();
     this.worldGroup.name = "world-group";
