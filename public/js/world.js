@@ -53,6 +53,7 @@ export class NazarrikWorld {
     this.effects = [];
     this.nazarrik = null;
     this.streamState = { loaded: 0, total: 0, pending: 0, radius: 120 };
+    this._streamGen = new Set();
 
     this._initRenderer();
     this._initScene();
@@ -872,6 +873,7 @@ export class NazarrikWorld {
     this.damageFlash = 0;
     this._tpCd = 0;
     this._tpSelected = null;
+    this._procEnemyT = 0;
     this._brainPulse = 0;
     this._fusion = 0;
     this._streamSeed = 1;
@@ -1334,6 +1336,12 @@ export class NazarrikWorld {
       for (const o of details) o.visible = wantDetail;
     }
     this.streamState.visible = visible;
+
+    // INFINITE PROCEDURAL MAP (minecraft-style): once the player leaves the designed
+    // Nazarick domain center range, keep producing assets from the designed library
+    // outward until the machine hits its limit. Sophisticated precision textures per chunk.
+    this._streamProcedural(player);
+
     this.onWorld({
       type: "tick",
       text: "World streaming",
@@ -1346,6 +1354,194 @@ export class NazarrikWorld {
       },
       model: this.worldModel
     });
+  }
+
+  _streamProcedural(player) {
+    // Center domain radius (designed Nazariick chunks). Beyond this = procedural library.
+    const CENTER = 120;
+    const CHUNK = 40;
+    const cx = Math.floor(player.x / CHUNK) * CHUNK;
+    const cz = Math.floor(player.z / CHUNK) * CHUNK;
+    const pad = 2; // generate a 5x5 ring around player chunk
+    let count = 0;
+    const maxNew = 3; // throttle per frame so we don't choke in one tick
+    const hardCap = 260; // machine limit guard
+
+    for (let gx = -pad; gx <= pad && count < maxNew; gx++) {
+      for (let gz = -pad; gz <= pad && count < maxNew; gz++) {
+        const wx = cx + gx * CHUNK;
+        const wz = cz + gz * CHUNK;
+        const d = Math.hypot(wx - player.x, wz - player.z);
+        if (d < CENTER) continue; // designed domain already handled
+        if (d > this.streamState.radius + 60) continue; // too far
+        const key = `${wx},${wz}`;
+        if (this._streamGen.has(key)) continue;
+        if (this.chunkRecords.length >= hardCap) return;
+        this._buildProcChunk(wx, wz, key);
+        count++;
+      }
+    }
+
+    // Prune far-away procedural chunks to stay under machine limit
+    if (this.chunkRecords.length > hardCap) {
+      const far = this.chunkRecords.filter(r => r.procedural && r.distance > this.streamState.radius + 90);
+      for (const r of far.slice(0, Math.min(far.length, this.chunkRecords.length - hardCap + 10))) {
+        this._disposeProcChunk(r);
+      }
+    }
+  }
+
+  _buildProcChunk(wx, wz, key) {
+    const group = new THREE.Group();
+    group.name = `proc-${key}`;
+    group.userData.procedural = true;
+    const size = 34;
+    const baseH = 2.6;
+
+    // Sophisticated precision procedural texture (high-frequency detail per chunk)
+    const seed = hashSeed(key);
+    const rnd = seeded(seed);
+    const tex = this._makeProcTexture(rnd, 512);
+    tex.repeat.set(4, 4);
+
+    const baseMat = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.94, metalness: 0.06 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x4a2a28, roughness: 0.55, metalness: 0.28, emissive: 0x120404 });
+
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(size, baseH, size), baseMat);
+    platform.position.set(wx, baseH/2, wz);
+    platform.castShadow = true; platform.receiveShadow = true;
+    group.add(platform);
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(size*0.84, 0.5, size*0.84), accentMat);
+    deck.position.set(wx, baseH + 0.25, wz);
+    deck.castShadow = true; deck.receiveShadow = true;
+    group.add(deck);
+
+    // Random regional structure variant from library
+    const variant = Math.floor(rnd() * 5);
+    if (variant === 0) this._procVariantSpire(group, wx, baseH, wz, rnd);
+    else if (variant === 1) this._procVariantTower(group, wx, baseH, wz, rnd);
+    else if (variant === 2) this._procVariantVault(group, wx, baseH, wz, rnd);
+    else if (variant === 3) this._procVariantRing(group, wx, baseH, wz, rnd);
+    else this._procVariantMonolith(group, wx, baseH, wz, rnd);
+
+    // Local light
+    const light = new THREE.PointLight(0xff6a4a, 1.0, 50, 2);
+    light.position.set(wx, baseH + 8, wz);
+    group.add(light);
+
+    // Impostor + detail parts for LOD
+    const impostor = new THREE.Mesh(
+      new THREE.BoxGeometry(size*0.95, 6, size*0.95),
+      new THREE.MeshBasicMaterial({ color: 0x2a1818 })
+    );
+    impostor.position.set(wx, 3, wz);
+    impostor.visible = false;
+    group.add(impostor);
+    group.userData.impostor = impostor;
+    group.userData.detailParts = [];
+    group.traverse((o)=>{ if(o.isMesh && o !== impostor) group.userData.detailParts.push(o); });
+
+    const rec = {
+      data: { id: `proc-${key}`, region: "procedural", position: {x:wx, y:0, z:wz}, size:{x:size,y:baseH,z:size}, elevation:0 },
+      index: this.chunkRecords.length,
+      loaded: true,
+      loading: false,
+      group,
+      lod: "high",
+      distance: 0,
+      priority: 0,
+      procedural: true
+    };
+    this.chunkRecords.push(rec);
+    this._streamGen.add(key);
+    this.worldGroup.add(group);
+    this._emitWorldState();
+  }
+
+  _makeProcTexture(rnd, size=512) {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const g = c.getContext("2d");
+    // Base tone
+    const h = 10 + rnd()*40;
+    g.fillStyle = `hsl(${h}, 25%, 12%)`;
+    g.fillRect(0,0,size,size);
+    // High-frequency precision noise layering (sophisticated texture precision)
+    for (let pass = 0; pass < 6; pass++) {
+      const scale = 4 + rnd()*40;
+      const density = 800 + Math.floor(rnd()*1200);
+      for (let i=0;i<density;i++){
+        const x = rnd()*size, y = rnd()*size;
+        const w = 1 + rnd()*6;
+        const v = 10 + rnd()*60;
+        g.fillStyle = `rgba(${v+40},${v},${v},${0.04 + rnd()*0.1})`;
+        g.fillRect(x,y,w,w);
+      }
+    }
+    // Rune grid overlay
+    g.strokeStyle = "rgba(0,0,0,0.3)";
+    for (let y=0;y<size;y+=24){
+      for (let x=0;x<size;x+=48){
+        g.strokeRect(x + (Math.floor(y/24)%2)*24 + (rnd()*4-2), y, 48, 24);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  _procVariantSpire(group, x, baseH, z, rnd) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x6a1e1a, roughness: 0.45, metalness: 0.3, emissive: 0x140404 });
+    const h = 6 + rnd()*10;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2 + rnd()*2, h, 6), mat);
+    spire.position.set(x, baseH + h/2, z);
+    spire.rotation.y = rnd()*Math.PI*2;
+    spire.castShadow = true; group.add(spire);
+  }
+  _procVariantTower(group, x, baseH, z, rnd) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3a2e2c, roughness: 0.86, metalness: 0.12 });
+    const h = 8 + rnd()*8;
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(4, h, 4), mat);
+    tower.position.set(x, baseH + h/2, z);
+    tower.castShadow = true; group.add(tower);
+  }
+  _procVariantVault(group, x, baseH, z, rnd) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2b1818, roughness: 0.6, metalness: 0.3 });
+    const vault = new THREE.Mesh(new THREE.BoxGeometry(10, 5, 10), mat);
+    vault.position.set(x, baseH + 2.5, z);
+    vault.castShadow = true; group.add(vault);
+  }
+  _procVariantRing(group, x, baseH, z, rnd) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x5a1f1b, roughness: 0.5, metalness: 0.35 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5, 1, 8, 24), mat);
+    ring.rotation.x = Math.PI/2;
+    ring.position.set(x, baseH + 0.5, z);
+    ring.castShadow = true; group.add(ring);
+  }
+  _procVariantMonolith(group, x, baseH, z, rnd) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x211616, roughness: 0.8, metalness: 0.15 });
+    const h = 10 + rnd()*8;
+    const mono = new THREE.Mesh(new THREE.BoxGeometry(3, h, 3), mat);
+    mono.position.set(x, baseH + h/2, z);
+    mono.castShadow = true; group.add(mono);
+  }
+
+  _disposeProcChunk(rec) {
+    if (!rec.group) return;
+    this.worldGroup.remove(rec.group);
+    rec.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose?.();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach(mm => { mm.map?.dispose?.(); mm.dispose?.(); });
+        else { o.material.map?.dispose?.(); o.material.dispose?.(); }
+      }
+    });
+    const idx = this.chunkRecords.indexOf(rec);
+    if (idx >= 0) this.chunkRecords.splice(idx, 1);
+    this._streamGen.delete(rec.data.id ? rec.data.id.replace("proc-","") : "");
+    this._emitWorldState();
   }
 
   _updateEnemies(dt) {
@@ -1390,6 +1586,28 @@ export class NazarrikWorld {
       this.player.hp = Math.min(100, this.player.hp + 15);
       this.spawnWave();
       this.emitState();
+    }
+
+    // Random exposure outside center range: as you walk outside the designed domain
+    // border, randoms are pulled from the library and spawn around you.
+    const CENTER = 120;
+    const p = this.player;
+    const d = Math.hypot(p.x, p.z);
+    if (d > CENTER && this.enemies.length < 8 + Math.floor(d / 200)) {
+      if (!this._procEnemyT) this._procEnemyT = 0;
+      this._procEnemyT -= dt;
+      if (this._procEnemyT <= 0) {
+        this._procEnemyT = 1.2 + Math.random() * 1.8;
+        const a = Math.random() * Math.PI * 2;
+        const r = 14 + Math.random() * 40;
+        const x = p.x + Math.cos(a) * r;
+        const z = p.z + Math.sin(a) * r;
+        const mesh = this._buildDemonMesh();
+        mesh.position.set(x, 0, z);
+        this.scene.add(mesh);
+        const enemy = { mesh, hp: 3 + Math.floor(this.wave/3), speed: 3.0 + Math.random()*1.5 + d*0.002, hitCooldown:0, bob:Math.random()*Math.PI*2, alive:true, procedural:true };
+        this.enemies.push(enemy); this.enemyMeshes.push(enemy);
+      }
     }
   }
 
