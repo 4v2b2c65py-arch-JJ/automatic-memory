@@ -93,6 +93,29 @@
             </div>
           </div>
 
+          <!-- Teleport destination menu (long-press T) -->
+          <div class="tp-menu hidden" id="tpMenu">
+            <div class="tp-menu-panel">
+              <div class="tp-menu-title">TELEPORT // DESTINATION RITE</div>
+              <div class="tp-menu-hint">Save temp • Move up from map • Choose destination cord</div>
+              <div class="tp-grid" id="tpGrid">
+                <button class="tp-btn" data-dest="1">1</button>
+                <button class="tp-btn" data-dest="2">2</button>
+                <button class="tp-btn" data-dest="3">3</button>
+                <button class="tp-btn" data-dest="4">4</button>
+                <button class="tp-btn" data-dest="5">5</button>
+                <button class="tp-btn" data-dest="6">6</button>
+                <button class="tp-btn" data-dest="7">7</button>
+                <button class="tp-btn" data-dest="8">8</button>
+                <button class="tp-btn" data-dest="9">9</button>
+              </div>
+              <div class="tp-menu-footer">
+                <span>Temp pos saved: <span id="tpTempPos">--</span></span>
+                <button id="tpCancel" class="btn">Cancel</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Title / Player / Asset Loader Screen -->
           <div class="title-screen" id="titleScreen">
             <div class="title-panel">

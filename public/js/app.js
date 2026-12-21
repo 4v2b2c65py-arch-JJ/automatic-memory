@@ -369,6 +369,18 @@ viewport.addEventListener("click", () => {
   }
 });
 
+// Teleport destination menu UI wiring
+const tpMenu = el("tpMenu");
+const tpCancel = el("tpCancel");
+if (tpCancel) tpCancel.addEventListener("click", () => { domain._closeTpMenu(); });
+document.getElementById("tpGrid")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".tp-btn");
+  if (!btn) return;
+  const n = Number(btn.dataset.dest);
+  if (!Number.isNaN(n)) domain._selectDest(n);
+});
+
+
 window.addEventListener("keydown", (e) => {
   if (e.code === "Escape" && state.domain) {
     if (document.pointerLockElement !== el("worldCanvas")) setDomain(false);

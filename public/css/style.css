@@ -313,4 +313,44 @@ textarea {
 .btn.big { padding: 14px 20px; font-size: 13px; min-width: 240px; }
 .title-hint { font-size: 10px; color: #a99b8d; letter-spacing: .04em; line-height: 1.6; }
 
+/* Teleport destination menu */
+.tp-menu {
+  position: absolute; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, rgba(90,20,18,.6), rgba(0,0,0,0) 55%),
+    linear-gradient(180deg, rgba(10,7,7,.85), rgba(10,7,7,.95));
+  backdrop-filter: blur(3px); padding: 24px; pointer-events: auto;
+}
+.tp-menu.hidden { display: none; }
+.tp-menu-panel {
+  width: min(700px, 92%); max-height: 82vh; overflow: auto;
+  border: 1px solid rgba(216,178,106,.45);
+  background: linear-gradient(180deg, rgba(28,18,18,.96), rgba(10,8,8,.98));
+  box-shadow: 0 20px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,80,50,.1) inset;
+  padding: 26px 26px 20px; text-align: center;
+}
+.tp-menu-title {
+  font-family: "Cinzel", serif; font-size: 22px; letter-spacing: .2em;
+  color: #f0d8b0; margin-bottom: 6px; text-shadow: 0 0 20px rgba(217,74,58,.25);
+}
+.tp-menu-hint {
+  font-size: 11px; color: #d4bda3; margin-bottom: 18px; letter-spacing: .05em;
+}
+.tp-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px;
+}
+.tp-btn {
+  appearance: none; border: 1px solid #5a3a34; background: #1e1615; color: #efe2cb;
+  font-family: "Cinzel", serif; font-size: 30px; font-weight: 700; letter-spacing: .04em;
+  padding: 22px 8; cursor: pointer; text-align: center; transition: all .15s ease;
+  border-radius: 6px;
+}
+.tp-btn:hover { border-color: #a45a48; background: #2a1a18; transform: translateY(-2px); }
+.tp-btn:active { transform: translateY(0); background: #4a1e18; }
+.tp-menu-footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border-top: 1px solid #3a2826; padding-top: 14px; font-size: 11px; color: #bbaea0;
+}
+.tp-menu-footer button#tpCancel { font-size: 11px; padding: 8px 14px; font-family: inherit; }
+
 

@@ -21,6 +21,23 @@ export class NazarrikWorld {
     this.flash = 0;
     this.damageFlash = 0;
     this._tpCd = 0;
+    this._tpMenuOpen = false;
+    this._tpLongPressStart = 0;
+    this._tpLongPressed = false;
+    this._tpTempPos = null;
+    this._tpSelected = null;
+    this._tpMarker = null;
+    this._tpDests = {
+      1: { x: 260, y: 8, z: 0 },
+      2: { x: 184, y: 8, z: 184 },
+      3: { x: 0, y: 8, z: 260 },
+      4: { x: -184, y: 8, z: 184 },
+      5: { x: -260, y: 8, z: 0 },
+      6: { x: -184, y: 8, z: -184 },
+      7: { x: 0, y: 8, z: -260 },
+      8: { x: 184, y: 8, z: -184 },
+      9: { x: 300, y: 12, z: 300 },
+    };
     this.message = "NAZARRIK RISES";
     this.messageT = 2;
 
@@ -854,6 +871,7 @@ export class NazarrikWorld {
     this.flash = 0;
     this.damageFlash = 0;
     this._tpCd = 0;
+    this._tpSelected = null;
     this._brainPulse = 0;
     this._fusion = 0;
     this._streamSeed = 1;
@@ -878,9 +896,33 @@ export class NazarrikWorld {
       this.keys[e.code] = true;
       if (e.code === "Space") { e.preventDefault(); this.shoot(); }
       if (e.code === "KeyR" && this.player.dead) this.reset();
-      if (e.code === "KeyT") { e.preventDefault(); this.teleport(); }
+      if (e.code === "KeyT") {
+        e.preventDefault();
+        if (!this._tpLongPressed && !this._tpLongPressStart) {
+          this._tpLongPressStart = performance.now();
+          this._tpLongPressed = false;
+        }
+      }
+      // Destination number keys while menu open
+      if (this._tpMenuOpen && e.code >= "Digit1" && e.code <= "Digit9") {
+        e.preventDefault();
+        const n = Number(e.code.replace("Digit", ""));
+        this._selectDest(n);
+      }
     };
-    this._onKeyUp = (e) => { this.keys[e.code] = false; };
+    this._onKeyUp = (e) => {
+      this.keys[e.code] = false;
+      if (e.code === "KeyT") {
+        const held = performance.now() - this._tpLongPressStart;
+        this._tpLongPressStart = 0;
+        if (held >= 500 && !this._tpLongPressed) {
+          this._tpLongPressed = true;
+          this._openTpMenu();
+        } else if (held < 500 && !this._tpMenuOpen) {
+          this.teleport();
+        }
+      }
+    };
     this._onMouseMove = (e) => {
       if (!this.running) return;
       if (document.pointerLockElement === this.canvas) {
@@ -1111,6 +1153,105 @@ export class NazarrikWorld {
     this.effects.push(ring);
   }
 
+  _ensureTpMarker() {
+    if (this._tpMarker) return this._tpMarker;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.35, 1.1, 32),
+      new THREE.MeshBasicMaterial({ color: 0xd8b26a, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    ring.userData.isTpMarker = true;
+    this.scene.add(ring);
+    this._tpMarker = ring;
+    const pulse = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 1.6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff7a40, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+    );
+    pulse.rotation.x = -Math.PI / 2;
+    pulse.position.y = 0.03;
+    pulse.userData.isTpMarker = true;
+    pulse.userData.pulse = true;
+    this.scene.add(pulse);
+    this._tpMarkerPulse = pulse;
+    return ring;
+  }
+
+  _openTpMenu() {
+    if (this._tpMenuOpen) return;
+    this._tpMenuOpen = true;
+    this._tpSelected = null;
+    this._tpTempPos = { x: this.player.x, y: this.player.y, z: this.player.z };
+    const el = (id) => document.getElementById(id);
+    const menu = el("tpMenu");
+    const temp = el("tpTempPos");
+    if (menu) menu.classList.remove("hidden");
+    if (temp) temp.textContent = `${this._tpTempPos.x.toFixed(0)}, ${this._tpTempPos.z.toFixed(0)}`;
+    this.onLog("Temp pos saved. Pick a destination cord (1-9).");
+    this.emitState();
+  }
+
+  _closeTpMenu() {
+    this._tpMenuOpen = false;
+    this._tpSelected = null;
+    if (this._tpMarker) { this.scene.remove(this._tpMarker); this._tpMarker = null; }
+    if (this._tpMarkerPulse) { this.scene.remove(this._tpMarkerPulse); this._tpMarkerPulse = null; }
+    const el = (id) => document.getElementById(id);
+    const menu = el("tpMenu");
+    if (menu) menu.classList.add("hidden");
+    this.onLog("Teleport menu closed.");
+  }
+
+  _selectDest(n) {
+    if (!this._tpMenuOpen) return;
+    const d = this._tpDests[n];
+    if (!d) return;
+    this._tpSelected = { ...d };
+    const floorY = this._findFloorY(d.x, d.z);
+    if (floorY !== null) this._tpSelected.y = floorY;
+    this._ensureTpMarker();
+    if (this._tpMarker) this._tpMarker.position.set(this._tpSelected.x, this._tpSelected.y + 0.05, this._tpSelected.z);
+    if (this._tpMarkerPulse) this._tpMarkerPulse.position.set(this._tpSelected.x, this._tpSelected.y + 0.03, this._tpSelected.z);
+    const el = (id) => document.getElementById(id);
+    const temp = el("tpTempPos");
+    if (temp) temp.textContent = `Target ${n}: ${this._tpSelected.x.toFixed(0)}, ${this._tpSelected.z.toFixed(0)} floorY=${this._tpSelected.y.toFixed(1)}`;
+    this.onLog(`Destination ${n} lit up // floor found at y=${this._tpSelected.y.toFixed(1)}. TP now.`);
+    this._doSelectedTp();
+  }
+
+  _findFloorY(x, z) {
+    // Raycast straight down to find floor / chunk surface at target cord.
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObjects(this.scene.children, true);
+    let best = null;
+    for (const h of hits) {
+      const o = h.object;
+      if (o.userData && o.userData.isTpMarker) continue;
+      if (o === this.camera || o === this.weapon) continue;
+      if (h.distance < 120) { best = h.distance; break; }
+    }
+    if (best === null) return null;
+    return 60 - best;
+  }
+
+  _doSelectedTp() {
+    if (!this._tpSelected) return;
+    const s = this._tpSelected;
+    if (this._tooCloseToDanger(s.x, s.z)) {
+      this.onLog("Destination too close to danger // pick another cord.");
+      return;
+    }
+    this.player.x = clamp(s.x, -150, 150);
+    this.player.z = clamp(s.z, -150, 150);
+    this.player.y = s.y;
+    this._tpCd = 4.0;
+    this.flash = 0.4;
+    this._spawnTeleportEffect(new THREE.Vector3(this.player.x, this.player.y, this.player.z));
+    this._closeTpMenu();
+    this.onLog(`TP // moved up from map to ${s.x.toFixed(0)}, ${s.z.toFixed(0)}.`);
+    this.emitState();
+  }
+
   update(dt) {
     if (this._shootCd > 0) this._shootCd -= dt;
     if (this.flash > 0) this.flash -= dt;
@@ -1148,6 +1289,18 @@ export class NazarrikWorld {
     const bob = moving ? Math.sin(performance.now() / 120) * 0.055 : Math.sin(performance.now() / 500) * 0.012;
     this.player.y = 2.4 + bob;
     this.syncCamera();
+
+    // Teleport destination marker pulse while menu is open.
+    const t = performance.now() * 0.001;
+    if (this._tpMenuOpen && this._tpMarker) {
+      const s = 1 + Math.sin(t * 4) * 0.12;
+      this._tpMarker.scale.set(s, s, s);
+      if (this._tpMarkerPulse) {
+        const ps = 1 + Math.sin(t * 5 + 1) * 0.18;
+        this._tpMarkerPulse.scale.set(ps, ps, ps);
+        this._tpMarkerPulse.material.opacity = 0.4 + Math.sin(t * 5) * 0.2;
+      }
+    }
 
     this._updateStreaming();
     this._updateEnemies(dt);
