@@ -892,6 +892,10 @@ export class NazarrikWorld {
     this._nazAI = { angle: 0, radius: 18, targetRadius: 18, next: 0, mode: "patrol", watch: true, attention: "stream" };
     this.lidarRevealed = new Set();
     this.lidarScan = 0;
+    this._pointerMap = new Map();
+    this._pointerKey = "nazarrik_pointer_map";
+    this._pointerSyncT = 0;
+    this._loadPointerMap();
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -1321,6 +1325,7 @@ export class NazarrikWorld {
     this._updateNazarrik(dt);
     this._updateEffects(dt);
     this._updateLidar(dt);
+    this._updatePointerMap(dt);
   }
 
   _updateStreaming() {
@@ -1697,6 +1702,70 @@ export class NazarrikWorld {
         if (m && m.emissive) m.emissive.setHex(0x000000);
       }
     });
+  }
+
+  _updatePointerMap(dt) {
+    // Pointer/cursor trigger mapping: raycast from center of screen (crosshair)
+    // forward, record what the player is looking at, store for browser to use.
+    if (!this.camera) return;
+    const cam = this.camera;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const origin = new THREE.Vector3();
+    cam.getWorldPosition(origin);
+    origin.y += 0.2;
+
+    this._pointerRay = this._pointerRay || new THREE.Raycaster();
+    this._pointerRay.set(origin, dir);
+    this._pointerRay.far = 260;
+    const hits = this._pointerRay.intersectObjects(this.scene.children, true);
+    if (hits.length > 0) {
+      const h = hits[0];
+      let obj = h.object;
+      while (obj && obj.parent && obj.parent !== this.scene) obj = obj.parent;
+      const key = obj.name || `obj-${obj.id}`;
+      const pos = h.point;
+      const already = this._pointerMap.get(key);
+      const record = {
+        key,
+        x: Number(pos.x.toFixed(2)),
+        y: Number(pos.y.toFixed(2)),
+        z: Number(pos.z.toFixed(2)),
+        region: obj.userData.region || "procedural",
+        objectId: obj.id,
+        lastLook: performance.now(),
+        count: already ? already.count + 1 : 1
+      };
+      this._pointerMap.set(key, record);
+      if (obj.material) {
+        const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (m && m.emissive) m.emissive.setHex(0x2a1a1a);
+      }
+    }
+
+    this._pointerSyncT = (this._pointerSyncT || 0) + dt;
+    if (this._pointerSyncT >= 2.0) {
+      this._savePointerMap();
+      this._pointerSyncT = 0;
+    }
+  }
+
+  _savePointerMap() {
+    try {
+      const data = Array.from(this._pointerMap.values());
+      localStorage.setItem(this._pointerKey, JSON.stringify({ updatedAt: Date.now(), points: data }));
+    } catch (e) { /* storage unavailable, ignore */ }
+  }
+
+  _loadPointerMap() {
+    try {
+      const raw = localStorage.getItem(this._pointerKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.points)) {
+        for (const p of parsed.points) this._pointerMap.set(p.key, p);
+      }
+    } catch (e) { /* ignore */ }
   }
 
   _updateEffects(dt) {
