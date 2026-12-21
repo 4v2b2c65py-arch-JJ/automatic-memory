@@ -61,6 +61,8 @@ const btnChatSend = el("btnChatSend");
 const serverIpDisplay = el("serverIpDisplay");
 const btnFetchIP = el("btnFetchIP");
 const btnCopyIP = el("btnCopyIP");
+const btnMyIP = el("btnMyIP");
+const myIpDisplay = el("myIpDisplay");
 
 const state = {
   layer: 1,
@@ -113,7 +115,7 @@ function npcReply(msg) {
   else if (m.includes("base") || m.includes("home")) reply = "A base is a tether in the void. Save one, and I shall recall it.";
   else if (m.includes("scan") || m.includes("see")) reply = "The lidar reveals what eyes cannot. Use it wisely.";
   else if (m.includes("help")) reply = "Commands: hello, where, base, scan, teleport. The Overlord listens.";
-  else if (m.includes("ip") || m.includes("connect") || m.includes("server")) reply = "The server strap shows the public address. Share it with your kin.";
+  else if (m.includes("ip") || m.includes("connect") || m.includes("server")) reply = "The server strap shows the public address. Use My IP (WebRTC) for your own connect address. Share it with your kin.";
   chat(reply, "npc");
 }
 
@@ -128,6 +130,75 @@ async function fetchPublicIP() {
   } catch (e) {
     serverIpDisplay.textContent = "unavailable";
     chat(`IP fetch failed: ${e.message}`, "system");
+  }
+}
+
+// Client-side WebRTC/STUN public-IP lookup (webrtc-ip approach).
+// Resolves the player's own public IP so they can share it for GM connections.
+async function getMyIPWebRTC() {
+  const stun = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"];
+  const pc = new RTCPeerConnection({ iceServers: stun.map(url => ({ urls: url })) });
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      try { pc.close(); } catch {}
+      reject(new Error("WebRTC IP lookup timed out"));
+    }, 6000);
+    let resolved = false;
+    const onCandidate = () => {
+      try {
+        pc.getStats().then(stats => {
+          stats.forEach(s => {
+            if (resolved) return;
+            if (s.type === "candidate" && s.candidate && s.candidate.includes("typ srflx")) {
+              const m = s.candidate.match(/raddr\s+([\d.]+)/);
+              const addr = m ? m[1] : null;
+              if (addr) { resolved = true; clearTimeout(timeout); pc.close(); resolve(addr); }
+            }
+          });
+          if (!resolved) {
+            // fallback: gather local candidates from iceGatheringState change handled below
+          }
+        }).catch(() => {});
+      } catch {}
+    };
+    pc.onicecandidate = (e) => {
+      if (resolved || !e.candidate) return;
+      const cand = e.candidate.candidate;
+      if (cand.includes("typ srflx")) {
+        const m = cand.match(/raddr\s+([\d.]+)/);
+        if (m) { resolved = true; clearTimeout(timeout); pc.close(); resolve(m[1]); }
+      }
+    };
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === "complete" && !resolved) {
+        // try stats once more
+        try { pc.getStats().then(stats => {
+          stats.forEach(s => {
+            if (resolved) return;
+            if (s.type === "localcandidate" && s.address && !s.address.startsWith("192.168.") && !s.address.startsWith("10.") && !s.address.startsWith("172.")) {
+              resolved = true; clearTimeout(timeout); pc.close(); resolve(s.address);
+            }
+          });
+        }).catch(() => { clearTimeout(timeout); pc.close(); reject(new Error("No public WebRTC candidate")); }); } catch { clearTimeout(timeout); pc.close(); reject(new Error("No public WebRTC candidate")); }
+      }
+    };
+    pc.createDataChannel("ip");
+    pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => {
+      clearTimeout(timeout); pc.close(); reject(new Error("WebRTC createOffer failed"));
+    });
+  });
+}
+
+async function fetchMyIP() {
+  if (!myIpDisplay) return;
+  myIpDisplay.textContent = "my ip: Resolving...";
+  try {
+    const ip = await getMyIPWebRTC();
+    myIpDisplay.textContent = `my ip: ${ip}`;
+    chat(`My public IP (WebRTC): ${ip}`, "system");
+  } catch (e) {
+    myIpDisplay.textContent = "my ip: unavailable";
+    chat(`My IP lookup failed: ${e.message}`, "system");
   }
 }
 
@@ -545,11 +616,12 @@ if (chatInput) chatInput.addEventListener("keydown", (e) => {
 
 // GM server IP strap wiring
 if (btnFetchIP) btnFetchIP.addEventListener("click", fetchPublicIP);
+if (btnMyIP) btnMyIP.addEventListener("click", fetchMyIP);
 if (btnCopyIP) btnCopyIP.addEventListener("click", () => {
-  const ip = serverIpDisplay?.textContent;
-  if (!ip || ip === "--.--.--.--" || ip === "Fetching..." || ip === "unavailable") return;
+  const ip = myIpDisplay?.textContent && myIpDisplay.textContent.startsWith("my ip: ") ? myIpDisplay.textContent.replace("my ip: ", "") : serverIpDisplay?.textContent;
+  if (!ip || ip === "--.--.--.--" || ip === "Fetching..." || ip === "unavailable" || ip === "Resolving...") return;
   navigator.clipboard.writeText(ip).then(() => {
-    chat(`Server IP copied to clipboard: ${ip}`, "system");
+    chat(`IP copied to clipboard: ${ip}`, "system");
   }).catch(() => {});
 });
 
