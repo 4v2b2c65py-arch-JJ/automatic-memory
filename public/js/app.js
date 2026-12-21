@@ -383,20 +383,79 @@ document.getElementById("tpGrid")?.addEventListener("click", (e) => {
   if (!Number.isNaN(n)) domain._selectDest(n);
 });
 
-// Scan panel UI wiring
+// Scan panel UI wiring (robust DOM lookup each click)
 const scanPanel = el("scanPanel");
 const scanBtn = el("scanBtn");
 const scanMinimize = el("scanMinimize");
 const scanClose = el("scanClose");
-const scanBody = el("scanPanel")?.querySelector(".scan-panel-body");
 if (scanBtn) scanBtn.addEventListener("click", () => { domain.manualScan(); });
-if (scanMinimize && scanBody) scanMinimize.addEventListener("click", () => {
-  const hidden = scanBody.classList.toggle("hidden");
+if (scanMinimize) scanMinimize.addEventListener("click", () => {
+  const body = scanPanel?.querySelector(".scan-panel-body");
+  if (!body) return;
+  const hidden = body.classList.toggle("hidden");
   scanMinimize.textContent = hidden ? "+" : "—";
 });
 if (scanClose) scanClose.addEventListener("click", () => {
   scanPanel.classList.add("hidden");
 });
+
+// Script panel wiring
+const scriptSrc = el("scriptSrc");
+const btnLoadScript = el("btnLoadScript");
+const btnRunScript = el("btnRunScript");
+const scriptLog = el("scriptLog");
+if (btnLoadScript) btnLoadScript.addEventListener("click", async () => {
+  const src = scriptSrc?.value?.trim();
+  if (!src) { scriptLog.textContent = "No source provided."; return; }
+  try {
+    let code = src;
+    // If it's a pastebin URL, fetch raw content
+    if (src.includes("pastebin.com")) {
+      const raw = src.replace("pastebin.com/", "pastebin.com/raw/");
+      const res = await fetch(raw, { cache: "no-store" });
+      if (!res.ok) throw new Error(`Pastebin fetch ${res.status}`);
+      code = await res.text();
+    }
+    domain.loadScript(code, src);
+    scriptLog.textContent = `Loaded script from ${src} (${code.length} chars).`;
+  } catch (e) {
+    scriptLog.textContent = `Load failed: ${e.message}`;
+  }
+});
+if (btnRunScript) btnRunScript.addEventListener("click", () => {
+  domain.runScript();
+  scriptLog.textContent = "Script executed.";
+});
+
+// Player base system wiring
+const btnSaveBase = el("btnSaveBase");
+const btnListBases = el("btnListBases");
+const baseList = el("baseList");
+if (btnSaveBase) btnSaveBase.addEventListener("click", () => {
+  const b = domain.saveBase();
+  scriptLog.textContent = `Base saved: ${b.name} at ${b.x.toFixed(0)},${b.z.toFixed(0)}`;
+  renderBaseList();
+});
+if (btnListBases) btnListBases.addEventListener("click", renderBaseList);
+
+function renderBaseList() {
+  if (!baseList) return;
+  const bases = domain.getBases();
+  if (!bases.length) { baseList.textContent = "No bases saved."; return; }
+  baseList.innerHTML = bases.map(b => `
+    <div class="base-entry" data-lat="${b.lat}" data-lng="${b.lng}" title="${b.name}">
+      ${b.name} — ${b.x.toFixed(0)},${b.z.toFixed(0)} [${b.region}]
+    </div>
+  `).join("");
+  baseList.querySelectorAll(".base-entry").forEach(el => {
+    el.addEventListener("click", () => {
+      const lat = Number(el.dataset.lat);
+      const lng = Number(el.dataset.lng);
+      domain.teleportToBase(lat, lng);
+      scriptLog.textContent = `TP latched to base at ${lat.toFixed(0)},${lng.toFixed(0)}`;
+    });
+  });
+}
 
 // Item slot clicks (equip/inspect placeholder)
 ["slot1","slot2","slot3"].forEach((id, i) => {
@@ -458,6 +517,7 @@ const _domainEngage = setInterval(() => {
     setDomain(true);
     overlayText.textContent = "Player discovery active — walk the 3D world. WASD move • Mouse look • T teleport.";
     log("<strong>Auto</strong> Domain engaged as player discovery (retry #" + _domainEngageTries + ").");
+    renderBaseList();
   } else {
     overlayText.textContent = "Loading world assets for player discovery... (#" + _domainEngageTries + ")";
     log("<strong>Auto</strong> Waiting for world assets to load before domain engage (#" + _domainEngageTries + ").");

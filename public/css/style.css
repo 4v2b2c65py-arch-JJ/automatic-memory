@@ -410,4 +410,20 @@ textarea {
   .scan-panel { left: 8px; bottom: 70px; width: 220px; }
 }
 
+/* Minimap (Overlord style, small corner) */
+#miniMap {
+  position: absolute; bottom: 8px; right: 8px; z-index: 50;
+  width: 150px; height: 150px; border: 1px solid #5a3a34;
+  background: rgba(0,0,0,.75); border-radius: 4px; image-rendering: pixelated;
+  pointer-events: none;
+}
+#miniMap::after { content:""; }
+
+/* Script panel / base list text */
+#scriptLog, #baseList { font-family: "IBM Plex Mono", monospace; }
+#baseList .base-entry { padding: 4px 6px; border-bottom: 1px solid #3a2826; cursor: pointer; }
+#baseList .base-entry:hover { background: #2a1a18; }
+#baseList .base-entry.latched { color: #7fda8a; }
+#scriptSrc { width: 100%; background: #0f0c0c; color: #d8ccb8; border: 1px solid #3f2d2a; padding: 6px; font: inherit; font-size: 11px; margin: 4px 0; }
+
 

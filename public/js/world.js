@@ -905,6 +905,17 @@ export class NazarrikWorld {
     this.scanComfort = 0;
     this.scanCd = 0;
     this.scanPulse = 0;
+    // Player base system
+    this.bases = [];
+    this._baseKey = "nazarrik_bases";
+    this._loadBases();
+    // Script system
+    this._scriptCode = "";
+    this._scriptSource = "";
+    // Minimap
+    this._miniMapCanvas = null;
+    this._miniMapCtx = null;
+    this._initMiniMap();
     this._clearEnemies();
     this.spawnWave();
     this.syncCamera();
@@ -1856,6 +1867,148 @@ export class NazarrikWorld {
     });
   }
 
+  // ---- Script system (pastebin / custom vortex assets) ----
+  loadScript(code, source) {
+    this._scriptCode = code;
+    this._scriptSource = source || "inline";
+    this.onLog(`Script loaded from ${this._scriptSource} (${code.length} chars).`);
+  }
+
+  runScript() {
+    if (!this._scriptCode) { this.onLog("No script loaded."); return; }
+    try {
+      const ctx = {
+        player: this.player,
+        scene: this.scene,
+        world: this,
+        THREE,
+        spawnBase: (name) => this.saveBase(name),
+        tpToBase: (lat, lng) => this.teleportToBase(lat, lng),
+        log: (m) => this.onLog(String(m)),
+      };
+      // Sandboxed-ish execution of user script
+      new Function("ctx", this._scriptCode)(ctx);
+      this.onLog("Vortex script executed.");
+    } catch (e) {
+      this.onLog(`Script error: ${e.message}`);
+    }
+  }
+
+  // ---- Player base system ----
+  _loadBases() {
+    try {
+      const raw = localStorage.getItem(this._baseKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed)) this.bases = parsed;
+    } catch (e) { /* ignore */ }
+  }
+
+  _saveBases() {
+    try {
+      localStorage.setItem(this._baseKey, JSON.stringify(this.bases));
+    } catch (e) { /* ignore */ }
+  }
+
+  saveBase(name) {
+    const p = this.player;
+    const base = {
+      name: name || `Base ${this.bases.length + 1}`,
+      x: p.x, y: p.y, z: p.z,
+      yaw: p.yaw,
+      lat: Number(p.x.toFixed(2)),
+      lng: Number(p.z.toFixed(2)),
+      region: this.scanComfort > 0.5 ? "domain" : "void",
+      createdAt: Date.now(),
+    };
+    this.bases.push(base);
+    this._saveBases();
+    return base;
+  }
+
+  getBases() {
+    return this.bases;
+  }
+
+  teleportToBase(lat, lng) {
+    const base = this.bases.find(b => b.lat === lat && b.lng === lng);
+    if (!base) return false;
+    this.player.x = base.x;
+    this.player.y = base.y;
+    this.player.z = base.z;
+    this.player.yaw = base.yaw;
+    this._tpCd = 0.5;
+    this.flash = 0.4;
+    this.scanComfort = base.region === "domain" ? 0.85 : 0.15;
+    this._spawnTeleportEffect(new THREE.Vector3(base.x, base.y, base.z));
+    this.onLog(`TP latched to base "${base.name}" at ${base.lat},${base.lng}.`);
+    this.emitState();
+    return true;
+  }
+
+  // ---- Minimap ----
+  _initMiniMap() {
+    const canvas = document.getElementById("miniMap");
+    if (!canvas) return;
+    this._miniMapCanvas = canvas;
+    this._miniMapCtx = canvas.getContext("2d");
+  }
+
+  _renderMiniMap() {
+    if (!this._miniMapCtx) return;
+    const ctx = this._miniMapCtx;
+    const c = this._miniMapCanvas;
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    const scale = 0.6; // meters per pixel
+
+    ctx.clearRect(0, 0, c.width, c.height);
+    // Border
+    ctx.strokeStyle = "#5a3a34";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#0a0707";
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Player position (center of minimap)
+    const px = cx + (this.player.x * scale);
+    const py = cy + (this.player.z * scale);
+
+    // Draw bases as dots
+    ctx.fillStyle = "#7fda8a";
+    for (const b of this.bases) {
+      const bx = cx + (b.x * scale);
+      const by = cy + (b.z * scale);
+      if (bx >= 0 && bx <= c.width && by >= 0 && by <= c.height) {
+        ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Draw player as arrow
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(this.player.yaw - Math.PI / 2);
+    ctx.fillStyle = "#ff4a3a";
+    ctx.beginPath();
+    ctx.moveTo(0, -6); ctx.lineTo(4, 4); ctx.lineTo(2, 2); ctx.lineTo(-2, 2); ctx.lineTo(-4, 4);
+    ctx.fill();
+    ctx.restore();
+
+    // Range ring (comfort zone edge = 120m)
+    const ringR = 120 * scale;
+    ctx.strokeStyle = this.scanComfort > 0.5 ? "#7fda8a" : "#d94a3a";
+    ctx.strokeStyle = this.scanComfort > 0.5 ? "#7fda8a" : "#d94a3a";
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Label
+    ctx.fillStyle = "#d8b26a";
+    ctx.font = "10px 'IBM Plex Mono', monospace";
+    ctx.fillText("OVERLORD MAP", 4, 14);
+    ctx.fillText(`(${this.player.x.toFixed(0)},${this.player.z.toFixed(0)})`, 4, 28);
+  }
+
   _updateEffects(dt) {
     this.effects = this.effects.filter((fx) => {
       fx.userData.life -= dt;
@@ -1870,6 +2023,7 @@ export class NazarrikWorld {
   render() {
     this._resize();
     this.renderer.render(this.scene, this.camera);
+    this._renderMiniMap();
     if (this.flash > 0) this.renderer.domElement.style.filter = "brightness(1.35) saturate(0.8)";
     else if (this.damageFlash > 0) this.renderer.domElement.style.filter = "brightness(0.8) sepia(0.6) hue-rotate(-20deg)";
     else this.renderer.domElement.style.filter = "none";

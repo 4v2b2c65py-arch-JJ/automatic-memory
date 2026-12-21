@@ -60,6 +60,8 @@
               <span id="hudRange">Range: --</span><br>
               WASD move • Mouse look • Click strike
             </div>
+            <!-- Location minimap (Overlord style, small corner) -->
+            <canvas id="miniMap" width="160" height="160" aria-label="Location minimap"></canvas>
           </div>
 
           <div class="hud">
@@ -235,6 +237,32 @@
         <div class="hint">
           <strong>Domain controls:</strong> WASD move, mouse look, click/space strike, Shift sprint, R recover, Esc release.
           3D world is imported from <code>F:\leviathan</code> novel/realm datasets and built with chunk streaming, LOD range, measured district placement, and autonomous Nazarrik.
+        </div>
+
+        <!-- Script panel: load custom vortex / pastebin scripts (player-built content) -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">⟡</span>VORTEX SCRIPT RITE</div>
+        </div>
+        <div class="field">
+          <label>Script Source (Pastebin URL or code)</label>
+          <input id="scriptSrc" type="text" placeholder="https://pastebin.com/... or paste code" />
+          <div class="field-row" style="margin-top:6px;">
+            <button id="btnLoadScript" class="btn scan-go">Load Script</button>
+            <button id="btnRunScript" class="btn scan-go">Run</button>
+          </div>
+          <div id="scriptLog" style="font-size:10px;color:#bbaea0;margin-top:6px;min-height:40px;"></div>
+        </div>
+
+        <!-- Player base system: save areas, TP latch -->
+        <div class="panel-head compact inner">
+          <div class="panel-title"><span class="rune">⌖</span>PLAYER BASE RITE</div>
+        </div>
+        <div class="field">
+          <div class="field-row" style="margin-bottom:6px;">
+            <button id="btnSaveBase" class="btn scan-go">Save Base Here</button>
+            <button id="btnListBases" class="btn scan-go">Bases</button>
+          </div>
+          <div id="baseList" style="font-size:10px;color:#bbaea0;max-height:120px;overflow:auto;"></div>
         </div>
       </aside>
     </main>
