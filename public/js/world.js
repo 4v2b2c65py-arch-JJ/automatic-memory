@@ -2024,6 +2024,13 @@ export class NazarrikWorld {
     this._resize();
     this.renderer.render(this.scene, this.camera);
     this._renderMiniMap();
+    // Tiny top-right debug UI: user map cords from spawn (0,0).
+    const cx = document.getElementById("coordX");
+    const cz = document.getElementById("coordZ");
+    const cr = document.getElementById("coordRegion");
+    if (cx) cx.innerHTML = `X: <span>${this.player.x.toFixed(0)}</span>`;
+    if (cz) cz.innerHTML = `Z: <span>${this.player.z.toFixed(0)}</span>`;
+    if (cr) cr.innerHTML = `REGION: <span>${this.scanComfort > 0.5 ? "domain" : "void"}</span>`;
     if (this.flash > 0) this.renderer.domElement.style.filter = "brightness(1.35) saturate(0.8)";
     else if (this.damageFlash > 0) this.renderer.domElement.style.filter = "brightness(0.8) sepia(0.6) hue-rotate(-20deg)";
     else this.renderer.domElement.style.filter = "none";

@@ -419,6 +419,20 @@ textarea {
 }
 #miniMap::after { content:""; }
 
+/* Tiny top-right debug UI: user map cords from spawn */
+.coord-ui {
+  position: absolute; top: 8px; right: 8px; z-index: 55;
+  width: 120px; pointer-events: none;
+  border: 1px solid #5a3a34; border-radius: 3px;
+  background: rgba(0,0,0,.8); image-rendering: pixelated;
+  padding: 6px 8px;
+}
+.coord-label { font-family: "Cinzel", serif; font-size: 10px; letter-spacing: .16em;
+  color: #d8b26a; margin-bottom: 4px; text-transform: uppercase; }
+.coord-val { font-family: "IBM Plex Mono", monospace; font-size: 11px;
+  color: #efe2cb; margin: 1px 0; }
+.coord-val span { color: #ff7a40; }
+
 /* Script panel / base list text */
 #scriptLog, #baseList { font-family: "IBM Plex Mono", monospace; }
 #baseList .base-entry { padding: 4px 6px; border-bottom: 1px solid #3a2826; cursor: pointer; }

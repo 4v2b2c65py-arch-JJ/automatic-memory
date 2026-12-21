@@ -62,6 +62,13 @@
             </div>
             <!-- Location minimap (Overlord style, small corner) -->
             <canvas id="miniMap" width="160" height="160" aria-label="Location minimap"></canvas>
+            <!-- Tiny top-right debug UI: user map cords from spawn -->
+            <div class="coord-ui" id="coordUi">
+              <div class="coord-label">USER MAP</div>
+              <div class="coord-val" id="coordX">X: 0</div>
+              <div class="coord-val" id="coordZ">Z: 0</div>
+              <div class="coord-val" id="coordRegion">REGION: domain</div>
+            </div>
           </div>
 
           <div class="hud">
@@ -316,6 +323,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/js/app.js?v=20261221c"></script>
+  <script type="module" src="/js/app.js?v=20261221d"></script>
 </body>
 </html>
